@@ -19,6 +19,15 @@ export const PORTS = {
   MKZ: { icao: 'WMKM', name: 'Melaka International Airport', city: 'Melaka', lat: 2.2656, lon: 102.2528, elev: 35 },
   KCH: { icao: 'WBGG', name: 'Kuching International Airport', city: 'Kuching', lat: 1.4847, lon: 110.3470, elev: 89 },
   BKI: { icao: 'WBKK', name: 'Kota Kinabalu International Airport', city: 'Kota Kinabalu', lat: 5.9372, lon: 116.0512, elev: 10 },
+  SZB: { icao: 'WMSA', name: 'Sultan Abdul Aziz Shah Airport', city: 'Subang', lat: 3.1306, lon: 101.5490, elev: 89 },
+  PKG: { icao: 'WMPA', name: 'Pangkor Airport', city: 'Pangkor', lat: 4.2447, lon: 100.5533, elev: 19, avoidDep: ['22'] /* rising ground straight ahead */ },
+  RDN: { icao: 'WMPR', name: 'Redang Airport', city: 'Redang', lat: 5.7653, lon: 103.0070, elev: 25 },
+  KUA: { icao: 'WMKD', name: 'Sultan Ahmad Shah Airport', city: 'Kuantan', lat: 3.7754, lon: 103.2090, elev: 55 },
+  SBW: { icao: 'WBGS', name: 'Sibu Airport', city: 'Sibu', lat: 2.2616, lon: 111.9853, elev: 122 },
+  BTU: { icao: 'WBGB', name: 'Bintulu Airport', city: 'Bintulu', lat: 3.1239, lon: 113.0200, elev: 74 },
+  MYY: { icao: 'WBGR', name: 'Miri International Airport', city: 'Miri', lat: 4.3220, lon: 113.9868, elev: 59 },
+  SDK: { icao: 'WBKS', name: 'Sandakan Airport', city: 'Sandakan', lat: 5.9009, lon: 118.0595, elev: 46 },
+  LDU: { icao: 'WBKD', name: 'Lahad Datu Airport', city: 'Lahad Datu', lat: 5.0322, lon: 118.3240, elev: 48 },
 };
 for (const [k, p] of Object.entries(PORTS)) Object.assign(p, { id: k, x: toX(p.lon), z: toZ(p.lat), y: p.elev * FT });
 

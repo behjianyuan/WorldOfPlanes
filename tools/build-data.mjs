@@ -3,7 +3,7 @@
 // Output coordinates are decimetres (x east, z south) from the airport / city centre.
 import fs from 'node:fs';
 import path from 'node:path';
-import { AIRPORTS, CITIES } from './places.mjs';
+import { AIRPORTS, NEXT, CITIES } from './places.mjs';
 const [, , IN, OUT] = process.argv;
 const KX = 111320 * Math.cos(4 * Math.PI / 180), KY = 110574;
 const load = n => { try { return JSON.parse(fs.readFileSync(path.join(IN, n + '.json'))).elements; } catch { return null; } };
@@ -34,7 +34,9 @@ function bheight(t, A, b, dense) {
 }
 const boxes = (els, pr, max, dense) => { const L = []; for (const e of els || []) for (const P of rings(e, pr)) { if (P.length < 3) continue; const A = Math.abs(area(P)); if (A < 60) continue; const b = obb(P), h = bheight(e.tags, A, b, dense), f = Math.sqrt(Math.min(1, A / b.A)); L.push({ s: A * h, v: [r1(b.x), r1(b.z), r1(b.w * f), r1(b.l * f), Math.round(b.a * 100), Math.round(h)], x: b.x, z: b.z }); } return L.sort((a, b) => b.s - a.s).slice(0, max); };
 
-for (const [iata, A] of Object.entries(AIRPORTS)) {
+const ONLY = process.argv[4]?.split(','); // optional: rebuild just these airports, e.g. PKG,RDN
+for (const [iata, A] of Object.entries({ ...AIRPORTS, ...NEXT })) {
+  if (ONLY && !ONLY.includes(iata)) continue;
   const els = load('ap_' + iata); if (!els) { console.log('missing', iata); continue; }
   const pr = proj(A), of = k => els.filter(e => e.tags.aeroway === k);
   // --- runways ---
@@ -86,8 +88,15 @@ for (const [iata, A] of Object.entries(AIRPORTS)) {
     const e = P.at(-1); let best = null; for (const t of terms) { const s = polyNear(t.P, ...e); if (!best || s.d < best.d) best = s; } if (!best) continue;
     const h = Math.atan2(best.px - e[0], -(best.pz - e[1])), p = [e[0] + Math.cos(h) * 4 + Math.sin(h) * 1, e[1] + Math.sin(h) * 4 - Math.cos(h) * 1]; if (stands.some(s => hyp(s.p[0] - p[0], s.p[1] - p[1]) < 18)) continue; stands.push({ p, h, n: '', node: -1 });
   }
+  // no stands mapped at all: park on the real apron, nose to the terminal
+  if (stands.every(s => runways.some(r => segNear(r.a, r.b, ...s.p).d <= 90))) stands = [];
+  let rwGap = 90; if (!stands.length) for (const gap of [92, 44]) { // island strips have aprons right beside the runway
+    if (stands.length) break; rwGap = gap - 2; const C = []; for (const P of aprons) { const xs = P.map(p => p[0]), zs = P.map(p => p[1]); for (let x = Math.min(...xs); x < Math.max(...xs); x += 4) for (let z = Math.min(...zs); z < Math.max(...zs); z += 4) { if (!inside(P, x, z) || runways.some(r => segNear(r.a, r.b, x, z).d < gap)) continue; const t = tdist([x, z]), e = polyNear(P, x, z).d; if (t > 22 && t < 160) C.push({ x, z, s: Math.abs(t - 38) + Math.max(0, 20 - e) * 3 }); } }
+    C.sort((a, b) => a.s - b.s); for (const c of C) { if (stands.length >= 6 || c.s > 90) break; if (stands.every(s => hyp(s.p[0] - c.x, s.p[1] - c.z) > 42)) stands.push({ p: [c.x, c.z], h: wallHead(c.x, c.z), n: '', node: -1 }); }
+    stands.sort((a, b) => a.p[0] - b.p[0] || a.p[1] - b.p[1]).forEach((s, i) => (s.n = String(i + 1)));
+  }
   for (const s of stands) if (!s.n) { let b = null; for (const l of labels) { const d = hyp(l.p[0] - s.p[0], l.p[1] - s.p[1]); if (d < 60 && (!b || d < b.d) && !stands.some(o => o.n === l.n)) b = { d, l }; } if (b) s.n = b.l.n; }
-  { const seen = new Set(); let k = 1; stands = stands.filter(s => runways.every(r => segNear(r.a, r.b, ...s.p).d > 90)); for (const s of stands) { if (!s.n) { while (seen.has('R' + k) || stands.some(o => o.n === 'R' + k)) k++; s.n = 'R' + k; } let n = s.n, j = 2; while (seen.has(n)) n = s.n + '-' + j++; s.n = n; seen.add(n); } }
+  { const seen = new Set(); let k = 1; stands = stands.filter(s => runways.every(r => segNear(r.a, r.b, ...s.p).d > rwGap)); for (const s of stands) { if (!s.n) { while (seen.has('R' + k) || stands.some(o => o.n === 'R' + k)) k++; s.n = 'R' + k; } let n = s.n, j = 2; while (seen.has(n)) n = s.n + '-' + j++; s.n = n; seen.add(n); } }
   for (const s of stands) { if (s.node >= 0 && edges.some(e => (e[0] === s.node || e[1] === s.node))) continue; // connect with a straight lead-in
     const bx = -Math.sin(s.h), bz = Math.cos(s.h); let hit = null; for (const e of edges) { if (e[2] !== 0) continue; const a = nodes[e[0]], b = nodes[e[1]], dx = b[0] - a[0], dz = b[1] - a[1], D = bx * -dz + dx * bz; if (Math.abs(D) < 1e-6) continue; const ox = a[0] - s.p[0], oz = a[1] - s.p[1], t = (ox * -dz + dx * oz) / D, u = (bx * oz - bz * ox) / D; if (t > 35 && t < 400 && u >= 0 && u <= 1 && (!hit || t < hit)) hit = t; }
     const n = nid(s.p); s.node = n; const j = hit ? splitNear(s.p[0] + bx * hit, s.p[1] + bz * hit, 3, e => e[2] === 0) : splitNear(...s.p, 700, e => e[2] === 0); if (j >= 0 && j !== n) edges.push([n, j, 1, 0, 0]); }
@@ -122,6 +131,7 @@ for (const [iata, A] of Object.entries(AIRPORTS)) {
   const c = comp(), mainOf = c[idx.get(key(runways[0] ? rw[Object.keys(rw)[0]].P[0] : nodes[0]))];
   console.log(iata, (js.length / 1024 | 0) + 'KB', runways.map(r => r.ids.join('/') + ' ' + Math.round(hyp(r.a[0] - r.b[0], r.a[1] - r.b[1])) + 'x' + r.w + (r.d[0] || r.d[1] ? ' disp ' + r.d.map(Math.round) : '')).join('; '), 'stands', stands.length, 'reach', stands.filter(s => c[s.node] === mainOf).length, 'contact', stands.filter(s => s.t).length, 'terms', terms.length, 'towers', towers.length, 'lakes', lakes.length, 'sea', mask ? (mask.d.reduce((s, v, i, d) => s + (i % 2 && d[i - 1] === 1 ? v : 0), 0) / (mask.n ** 2) * 100 | 0) + '%' : '-');
 }
+if (ONLY) process.exit(0);
 const city = {};
 for (const [k, c] of Object.entries(CITIES)) { const e = load('ct_' + k); if (!e) { console.log('missing city', k); continue; } const b = boxes(e, proj(c), k === 'KualaLumpur' ? 6000 : k === 'Singapore' || k === 'GeorgeTown' ? 3500 : 2200, true); city[k] = { lat: c.lat, lon: c.lon, b: b.flatMap(v => v.v) }; }
 fs.writeFileSync(path.join(OUT, 'cities.json'), JSON.stringify(city)); console.log('cities', Object.entries(city).map(([k, v]) => k + ':' + v.b.length / 6).join(' '));

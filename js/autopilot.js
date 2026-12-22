@@ -11,6 +11,8 @@ export function arrivalPath(px, pz, E, chi = null) { const u = [Math.sin(E.h), -
   const inb = Math.abs(wrap(E.h - hdgTo(px, pz, ...IF))) / D2R; if (inb > 100 || along < 12) { if (along < 3) pts.push(out(clamp(along + 2, -4, 5), side * 6)); pts.push(out(15.5, side * 6)); } pts.push(IF, FAF, [E.tx, E.tz]); return pts; }
 const plen = (x, z, P) => { let d = 0; for (const p of P) { d += Math.hypot(p[0] - x, p[1] - z); [x, z] = p; } return d; };
 export function pickRunway(P, spec, mass, x, z, chi = null) { let b = null; for (const E of P.ends) { const c = landingCheck(spec, mass, E), pts = arrivalPath(x, z, E); let s = plen(x, z, pts) + c.over * 400 + (P.avoid?.includes(E.id) ? 60000 : 0); if (chi !== null) s += Math.abs(wrap(hdgTo(x, z, ...pts[0]) - chi)) * 4000; if (!b || s < b.s) b = { s, E }; } return b.E; }
+/** Short strip: fly with fewer passengers, as airlines do. Returns the heaviest weight that still gets airborne, and whether that works. */
+export function lightLoad(s, m, fuel, len) { const min = s.oew * 1.05 + Math.min(fuel, m * .08), room = len - 90, m0 = m; while (m > min && takeoffRun(s, m) > room) m -= s.mtow * .005; m = Math.min(m0, Math.max(m, min)); return { m, ok: takeoffRun(s, m) <= room + 60 }; }
 export function pickDeparture(P, spec, mass, x, z, stand, net) { let b = null; const need = takeoffRun(spec, mass); for (const E of P.ends) { const a = E.h, t = hdgTo(E.ex, E.ez, x, z), r = net && stand ? net.toRunway(stand, E) : null; if (net && stand && !r) continue; const s = Math.abs(wrap(t - a)) * 5000 + Math.max(0, need - E.len) * 60 + (r ? r.len * 1.6 : 0) + (P.avoidDep?.includes(E.id) ? 40000 : 0); if (!b || s < b.s) b = { s, E }; } return b.E; }
 
 export class Autopilot {

@@ -14,6 +14,18 @@ export class TaxiNet {
   toStand(x, z, h, stand, E) { let best = null; const dx = Math.sin(h), dz = -Math.cos(h); const cand = []; this.N.forEach((p, i) => { if (!this.adj[i].length) return; const a = (p[0] - x) * dx + (p[1] - z) * dz, c = Math.abs((p[0] - x) * dz - (p[1] - z) * dx); if (c < 12 && this.adj[i].some(e => e.t === 2) && this.adj[i].some(e => e.t === 0)) cand.push([a > 45 ? a : 700 - a, i, a > 45 ? h : wrap(h + Math.PI)]); else if (!E && Math.hypot(p[0] - x, p[1] - z) < 150) cand.push([Math.hypot(p[0] - x, p[1] - z) * 2, i, null]); }); if (!cand.length) this.N.forEach((p, i) => { if (this.adj[i].length) cand.push([Math.hypot(p[0] - x, p[1] - z), i, null]); }); cand.sort((a, b) => a[0] - b[0]); for (const [c, i, hh] of cand.slice(0, 14)) { if (best && c >= best.c) break; const r = this.route(i, n => (n === stand.node ? 0 : null), hh); if (r && (!best || r.len + c < best.c)) best = { ...r, c: r.len + c }; } return best; }
   poly(r) { return r.nodes.map(n => this.N[n]); }
 }
+/** Ends a taxi route lined up on runway end E. When the route runs back along the runway, adds a turnaround loop at the threshold sized to the aircraft. first: index that must stay. */
+export function lineUp(pts, E, f, first = 0) {
+  const dx = Math.sin(E.h), dz = -Math.cos(E.h), al = p => (p[0] - E.sx) * dx + (p[1] - E.sz) * dz, cr = p => (p[0] - E.sx) * -dz + (p[1] - E.sz) * dx, at = (a, c) => [E.sx + dx * a - dz * c, E.sz + dz * a + dx * c];
+  pts = [...pts]; let j = pts.length - 1; while (j > 0 && Math.abs(cr(pts[j - 1])) < 24 && al(pts[j - 1]) > al(pts[j])) j--;
+  const run = Math.max(80, f.wb * 4.4), R = Math.max(11, f.wb * 1.12), join = al(pts[j]), lead = R * 3.6, apex = R + 6;
+  if (join - al(pts.at(-1)) > 25 && j > first) {
+    if (join < apex + lead + 20) { pts.length = j + 1; while (pts.length > first + 2 && Math.abs(cr(pts.at(-1))) < R) pts.pop(); const a0 = al(pts.at(-1)), c0 = cr(pts.at(-1)); for (let i = 1; i <= 8; i++) { const t = i / 8 * Math.PI / 2; pts.push(at(a0 + R * (1 - Math.cos(t)), c0 * (1 - Math.sin(t)))); } pts.push(at(a0 + R + run, 0)); return pts; } // joins near the end anyway: just turn onto the runway
+    pts.length = j + 1; const S = (a0, a1, c0, c1) => { for (let i = 1; i <= 10; i++) { const t = i / 10; pts.push(at(a0 + (a1 - a0) * t, c0 + (c1 - c0) * (.5 - .5 * Math.cos(Math.PI * t)))); } };
+    pts.push(at(apex + lead, 0)); S(apex + lead, apex, 0, R); for (let i = 1; i <= 12; i++) { const t = i / 12 * Math.PI; pts.push(at(apex - Math.sin(t) * R, Math.cos(t) * R)); } S(apex, apex + lead, -R, 0); pts.push(at(apex + lead + run, 0)); return pts;
+  }
+  pts.push(at(Math.max(al(pts.at(-1)), 0) + run, 0)); return pts;
+}
 /** Pure-pursuit follower. Steers the nose wheel along a polyline and manages speed. */
 export class PathFollower {
   constructor(pts, { stop = true, vmax = 8.4 } = {}) { this.p = pts.filter((q, i) => !i || Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) > .4); this.stop = stop; this.vmax = vmax; this.s = [0]; for (let i = 1; i < this.p.length; i++) this.s.push(this.s[i - 1] + Math.hypot(this.p[i][0] - this.p[i - 1][0], this.p[i][1] - this.p[i - 1][1])); this.total = this.s.at(-1); this.at = 0; }
