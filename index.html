@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14171b"><title>World of Planes</title>
+<meta name="description" content="Fly airliners between Malaysia's real airports: real layouts, real terrain, real flight times.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ffc629'/%3E%3Cpath d='M16 4c1.4 0 2 2 2 4v5l10 6v3l-10-3v5l3 2.500V28l-5-1.500L11 28v-1.500l3-2.500v-5L4 22v-3l10-6V8c0-2 .6-4 2-4z' fill='%2314171b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body class="menu">
+<canvas id="gl"></canvas>
+
+<section id="menu" aria-label="Flight setup">
+  <header><h1>World of Planes</h1><nav id="steps" role="tablist"><button data-s="from" role="tab">1 Gate</button><button data-s="plane" role="tab">2 Aircraft</button><button data-s="go" role="tab">3 Flight</button></nav></header>
+  <div id="p-from" class="pane"><div id="ports" class="list" role="listbox" aria-label="Departure airport"></div><div class="mapwrap"><canvas id="map" aria-label="Airport map. Tap a stand to choose it."></canvas><div class="mapbar"><label>Gate <select id="gate"></select></label><span id="portinfo"></span></div></div></div>
+  <div id="p-plane" class="pane"><div id="planes" class="list" role="listbox" aria-label="Aircraft"></div><div id="spec"></div></div>
+  <div id="p-go" class="pane"><form id="flight" onsubmit="return false">
+    <label>Fly to <select id="dest"></select></label>
+    <label>Take-off weight <output id="wout"></output><input id="weight" type="range" min="0" max="100" value="45"></label>
+    <label>Time of day <select id="tod"></select></label>
+    <label class="chk"><input id="inv" type="checkbox"> Push up to climb (reversed controls)</label>
+    <p id="est"></p></form></div>
+  <footer><button id="next" class="cta">Choose aircraft</button></footer>
+</section>
+
+<section id="load" hidden><p id="ltxt">Loading terrain</p><div class="bar"><i id="lbar"></i></div></section>
+
+<section id="hud" hidden>
+  <canvas id="pfd" aria-label="Primary Flight Display"></canvas><canvas id="nd" aria-label="Navigation Display. Tap to change range."></canvas>
+  <div id="top"><div class="row"><button id="b-ap" class="ap">Autopilot</button><button id="b-re" class="re">Restart <small>&minus;20 s</small></button><button id="b-view">View</button><button id="b-rate">1&times;</button><button id="b-menu" aria-label="Menu">&#9776;</button></div><div id="msg" role="status"></div></div>
+  <div id="stick"><i></i></div>
+  <div id="ctx"><button id="b-ctx" class="cta" hidden></button></div>
+  <div id="keys"><button id="b-gear">Gear</button><button id="b-fu">Flap &minus;</button><button id="b-fd">Flap +</button><button id="b-sp">Spoiler</button><button id="b-rev">Reverse</button><button id="b-br">Brake</button></div>
+  <div id="thr"><b>100</b><i></i><span>THR</span></div>
+</section>
+
+<dialog id="d-ap"><h2>Autopilot to</h2><div id="aplist"></div><p id="apwarn" hidden></p><div class="row"><button id="ap-off">Turn off</button><button id="ap-x">Cancel</button><button id="ap-go" class="cta">Fly there</button></div></dialog>
+<dialog id="d-menu"><h2>Paused</h2><p class="help"></p><div class="row"><button id="m-snd">Sound on</button><button id="m-new">New flight</button><button id="m-go" class="cta">Resume</button></div><p class="cred">Map data &copy; OpenStreetMap contributors (ODbL). Imagery: Sentinel-2 cloudless by EOX (modified Copernicus Sentinel data 2016/17), CC BY 4.0. Elevation: Terrain Tiles on AWS. Real engine recordings: Freesound, CC0. Fan-made; not affiliated with any airline or manufacturer. <a href="CREDITS.md" target="_blank">All credits</a></p></dialog>
+<dialog id="d-end"><h2 id="e-t"></h2><dl id="e-d"></dl><div class="row"><button id="e-new" class="cta">New flight</button><button id="e-x">Stay here</button></div></dialog>
+<div id="rot" hidden>Turn your phone sideways for the best view</div>
+<p id="attr">&copy; OpenStreetMap &middot; Sentinel-2 cloudless by EOX</p>
+<noscript>World of Planes needs JavaScript and WebGL.</noscript>
+<script type="module" src="js/main.js"></script>
+</body></html>

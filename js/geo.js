@@ -1,0 +1,55 @@
+// One flat world frame for all of Malaysia: x = metres east, z = metres south of (4N, 109E).
+export const LAT0 = 4, LON0 = 109, KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KY = 110574;
+export const toX = lon => (lon - LON0) * KX, toZ = lat => -(lat - LAT0) * KY, toLon = x => LON0 + x / KX, toLat = z => LAT0 - z / KY;
+export const FT = .3048, KT = .514444, NM = 1852, G0 = 9.80665, D2R = Math.PI / 180;
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, sstep = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+export const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? a + Math.PI : a - Math.PI; };
+export const hdgTo = (ax, az, bx, bz) => Math.atan2(bx - ax, -(bz - az));
+export function segNear(ax, az, bx, bz, x, z) { const dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz || 1e-9, t = clamp(((x - ax) * dx + (z - az) * dz) / l, 0, 1), px = ax + dx * t, pz = az + dz * t; return { t, x: px, z: pz, d: Math.hypot(x - px, z - pz) }; }
+// Aerodrome reference elevations in feet (AIP).
+export const PORTS = {
+  KUL: { icao: 'WMKK', name: 'Kuala Lumpur International Airport', city: 'Kuala Lumpur', lat: 2.7456, lon: 101.7072, elev: 69 },
+  PEN: { icao: 'WMKP', name: 'Penang International Airport', city: 'Penang', lat: 5.2971, lon: 100.2769, elev: 11 },
+  IPH: { icao: 'WMKI', name: 'Sultan Azlan Shah Airport', city: 'Ipoh', lat: 4.5680, lon: 101.0920, elev: 130 },
+  AOR: { icao: 'WMKA', name: 'Sultan Abdul Halim Airport', city: 'Alor Setar', lat: 6.1939, lon: 100.4008, elev: 15 },
+  LGK: { icao: 'WMKL', name: 'Langkawi International Airport', city: 'Langkawi', lat: 6.3297, lon: 99.7287, elev: 29 },
+  KBR: { icao: 'WMKC', name: 'Sultan Ismail Petra Airport', city: 'Kota Bharu', lat: 6.1685, lon: 102.2930, elev: 16 },
+  TGG: { icao: 'WMKN', name: 'Sultan Mahmud Airport', city: 'Kuala Terengganu', lat: 5.3826, lon: 103.1030, elev: 21 },
+  JHB: { icao: 'WMKJ', name: 'Senai International Airport', city: 'Johor Bahru', lat: 1.6413, lon: 103.6696, elev: 135 },
+  MKZ: { icao: 'WMKM', name: 'Melaka International Airport', city: 'Melaka', lat: 2.2656, lon: 102.2528, elev: 35 },
+  KCH: { icao: 'WBGG', name: 'Kuching International Airport', city: 'Kuching', lat: 1.4847, lon: 110.3470, elev: 89 },
+  BKI: { icao: 'WBKK', name: 'Kota Kinabalu International Airport', city: 'Kota Kinabalu', lat: 5.9372, lon: 116.0512, elev: 10 },
+};
+for (const [k, p] of Object.entries(PORTS)) Object.assign(p, { id: k, x: toX(p.lon), z: toZ(p.lat), y: p.elev * FT });
+
+/** Expands a compact airport file into world-space metres. */
+export function loadPort(id, j) {
+  const p = PORTS[id], X = v => p.x + v / 10, Z = v => p.z + v / 10, pts = a => { const r = []; for (let i = 0; i < a.length; i += 2) r.push([X(a[i]), Z(a[i + 1])]); return r; };
+  const nodes = pts(j.nodes), edges = []; for (let i = 0; i < j.edges.length; i += 5) edges.push({ a: j.edges[i], b: j.edges[i + 1], t: j.edges[i + 2], w: j.edges[i + 3], n: j.names[j.edges[i + 4]] });
+  const rw = j.rw.map(r => { const a = [X(r.a[0]), Z(r.a[1])], b = [X(r.b[0]), Z(r.b[1])]; return { ...r, a, b, len: Math.hypot(a[0] - b[0], a[1] - b[1]) }; });
+  const ends = []; for (const r of rw) for (const k of [0, 1]) { const s = k ? r.b : r.a, e = k ? r.a : r.b, h = hdgTo(...s, ...e), d = r.d[k]; ends.push({ port: id, id: r.ids[k], r, sx: s[0], sz: s[1], ex: e[0], ez: e[1], h, len: r.len, disp: d, lda: r.len - d, tx: s[0] + Math.sin(h) * d, tz: s[1] - Math.cos(h) * d, w: r.w }); }
+  const P = { ...p, rw, ends, nodes, edges, stands: j.stands.map(s => ({ n: s[0], x: X(s[1]), z: Z(s[2]), h: s[3] / 1000, node: s[4], c: s[5], contact: !!s[6] })), aprons: j.aprons.map(pts), terms: j.terms.map(t => ({ ...t, p: pts(t.p) })), hangars: j.hangars.map(t => ({ ...t, p: pts(t.p) })), bridges: j.bridges.map(pts), towers: j.towers.map(t => [X(t[0]), Z(t[1]), t[2]]), holds: pts(j.holds), lakes: j.lakes.map(pts).filter(wide), bl: j.bl, raw: j };
+  // convex hull of everything paved: the levelled aerodrome platform
+  const all = [...rw.flatMap(r => [r.a, r.b]), ...P.aprons.flat(), ...P.terms.flatMap(t => t.p), ...nodes].sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = L => { const h = []; for (const q of L) { while (h.length > 1 && cr(h.at(-2), h.at(-1), q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+  P.hull = [...half(all), ...half([...all].reverse())]; P.R = Math.max(...P.hull.map(q => Math.hypot(q[0] - p.x, q[1] - p.z)));
+  if (j.mask) { const m = j.mask, d = new Uint8Array(m.n * m.n); let o = 0; for (let i = 0; i < m.d.length; i += 2) { d.fill(m.d[i], o, o + m.d[i + 1]); o += m.d[i + 1]; } P.mask = { n: m.n, c: m.c, r: m.r, d }; }
+  P.paved = (x, z) => rw.some(r => segNear(...r.a, ...r.b, x, z).d < r.w / 2 + 12);
+  P.hullDist = (x, z) => { let c = false, d = 1e9; const H = P.hull; for (let i = 0, k = H.length - 1; i < H.length; k = i++) { if ((H[i][1] > z) !== (H[k][1] > z) && x < (H[k][0] - H[i][0]) * (z - H[i][1]) / (H[k][1] - H[i][1]) + H[i][0]) c = !c; d = Math.min(d, segNear(...H[k], ...H[i], x, z).d); } return c ? 0 : d; };
+  P.water = (x, z) => { const m = P.mask; if (!m) return -1; const i = Math.floor((x - p.x + m.r) / m.c), k = Math.floor((z - p.z + m.r) / m.c); return i < 0 || k < 0 || i >= m.n || k >= m.n ? -1 : m.d[k * m.n + i]; };
+  return P;
+}
+/** Combines raw elevation with the exact airport platforms and shorelines. Returns {h, w} (w: 1 = water). */
+// keep only ponds wide enough for the ground mesh to draw (about 70 m), so nobody ditches into invisible water
+function wide(p) { let a = 0, l = 0; for (let i = 0, k = p.length - 1; i < p.length; k = i++) { a += p[k][0] * p[i][1] - p[i][0] * p[k][1]; l += Math.hypot(p[i][0] - p[k][0], p[i][1] - p[k][1]); } return Math.abs(a) / l > 60; }
+export function surface(ports, x, z, raw, out) {
+  let h = raw, w = raw <= 0 ? 1 : 0;
+  for (const P of ports) {
+    const dx = x - P.x, dz = z - P.z, far = P.R + 1500; if (Math.abs(dx) > Math.max(far, P.mask?.r || 0) || Math.abs(dz) > Math.max(far, P.mask?.r || 0)) continue;
+    const m = P.water(x, z), hd = P.hullDist(x, z), pv = hd < 200 && P.paved(x, z);
+    if (pv) { h = P.y; w = 0; break; }
+    if (m === 1) { h = 0; w = 1; break; } if (m === 0) w = 0;
+    if (hd < 900) h = lerp(P.y, Math.max(raw, 1), sstep((hd - 80) / 800)); else if (m === 0) h = Math.max(raw, 1);
+    if (m === 2) { h -= 1.4; w = 1; } break;
+  }
+  out.h = w && h < .5 ? 0 : h; out.w = w; return out;
+}

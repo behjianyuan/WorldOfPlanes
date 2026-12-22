@@ -1,0 +1,9 @@
+// usage: node tools/build-bridges.mjs <cache> <out>. Joins one carriageway of each big bridge into a single centre line.
+import fs from 'node:fs'; import path from 'node:path';
+const [cache, out] = process.argv.slice(2), W = JSON.parse(fs.readFileSync(path.join(cache, 'landmarks.json'))).elements.filter(e => e.geometry?.length > 1 && /^(motorway|trunk)$/.test(e.tags?.highway || ''));
+const K = { penang: [/^Penang Bridge$/, [5.3539, 100.3525]], penang2: [/Abdul Halim/, null], causeway: [/Causeway/i, null], second: [/Second Link/, null] }, key = p => p.lat.toFixed(6) + p.lon.toFixed(6);
+const len = g => { let s = 0; for (let i = 1; i < g.length; i++) s += Math.hypot(g[i].lat - g[i - 1].lat, g[i].lon - g[i - 1].lon) * 111200; return s; }, R = {};
+for (const [k, [re, mid]] of Object.entries(K)) { const ways = W.filter(e => re.test(e.tags['name:en'] || e.tags.name || '')); let best = [];
+  for (const s of ways) { let g = [...s.geometry]; const used = new Set([s]); for (let ok = true; ok;) { ok = false; let c = null; for (const w of ways) { if (used.has(w)) continue; const L = len(w.geometry); if (key(w.geometry[0]) === key(g.at(-1)) && (!c || L > c.L)) c = { w, L, e: 1 }; else if (key(w.geometry.at(-1)) === key(g[0]) && (!c || L > c.L)) c = { w, L, e: 0 }; } if (c) { used.add(c.w); g = c.e ? g.concat(c.w.geometry.slice(1)) : c.w.geometry.concat(g.slice(1)); ok = true; } } if (len(g) > len(best)) best = g; }
+  const o = { p: best.map(p => [+p.lat.toFixed(6), +p.lon.toFixed(6)]) }; if (mid) { let b = 1e9, i = 0; best.forEach((p, j) => { const d = Math.hypot(p.lat - mid[0], p.lon - mid[1]); if (d < b) { b = d; i = j; } }); o.span = +(len(best.slice(0, i + 1)) / len(best)).toFixed(3); } R[k] = o; console.log(k, 'ways', ways.length, 'points', best.length, 'length', Math.round(len(best)), 'span', o.span, JSON.stringify([o.p[0], o.p.at(-1)])); }
+fs.writeFileSync(path.join(out, 'bridges.json'), JSON.stringify(R));
