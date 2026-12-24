@@ -13,16 +13,26 @@ function fuseAt(s, x) { // x: metres from the nose -> half width, half height, c
   const W = s.fw / 2, H = s.fh / 2, nl = s.fw * (s.nose === 'a380' ? 1.35 : s.nose === 'airbus' ? 1.45 : 1.6), tl = s.fw * (s.L > 50 ? 3.3 : 3.1);
   if (x < nl) {
     const t = clamp(x / nl, 0, 1), sharp = s.nose === 'dream' || s.nose === 'mask' ? .56 : s.nose === 'a380' ? .5 : .53, k = pow(1 - pow(1 - t, 2), sharp);
-    return [W * k, H * pow(1 - pow(1 - t, 2.05), sharp * 1.06), -H * (s.nose === 'a380' ? .3 : .24) * pow(1 - t, 1.9)];
+    return [W * k, H * pow(1 - pow(1 - t, 2.05), sharp * 1.06), -H * (s.hump ? -.09 : s.nose === 'a380' ? .3 : .24) * pow(1 - t, 1.9)];
   }
   if (x > s.L - tl) { const t = clamp((x - (s.L - tl)) / tl, 0, 1), k = 1 - pow(t, 1.75) * .955; return [W * (1 - pow(t, 1.6) * .965), H * k, H * .74 * pow(t, 1.65)]; }
   return [W, H, 0];
 }
-const humpAt = (s, x) => (s.hump ? s.hump * smooth((x - 1.2) / (s.L * .085)) * (1 - smooth((x - s.L * (s.cargo ? .2 : .3)) / (s.L * (s.cargo ? .11 : .16)))) : 0); /* a freighter keeps the short classic hump */
+/* a jumbo's nose is not drooped: its tip sits level with the main deck windows, and the top line climbs straight from the tip through the windscreen to the upper deck. An Intercontinental carries that deck back to the wing, a freighter drops it just behind the cockpit */
+const humpAt = (s, x) => (s.hump ? s.hump * pow(sin(clamp((x - 1) / 8.5, 0, 1) * PI / 2), 1.3) * (1 - smooth((x - s.L * (s.cargo ? .175 : .335)) / (s.L * (s.cargo ? .115 : .125)))) : 0);
+/* upper right quarter of the section at x: f (0 at the widest point, 1 on the crown) -> [half width, height above the body centre line]. Under a hump the main body is wrapped together with a narrower upper lobe, the sides leaning in between the two, and the skin above the main deck is shared out evenly so the paint is not pulled */
+function upperAt(s, x) {
+  const [w, h, o] = fuseAt(s, x), hu = humpAt(s, x); if (hu < 1e-3) return f => [w * cos(f * PI / 2), o + h * sin(f * PI / 2)];
+  const r = min(w, h) * (1 - .37 * pow(hu / s.hump, .8)), us = (h - r) / (h - r + hu), N = 48, n0 = 12, T = [];
+  for (let i = 0, a = 0; i <= N; i++) { const q = i / N * PI / 2, up = sin(q), g = smooth((up - us) / .5 + .5), X = lerp(w, r, g) * cos(q), Y = lerp(h * up, h + hu - r + r * up, g); if (i) a += Math.hypot(X - T[i - 1][0], Y - T[i - 1][1]); T.push([X, Y, a]); }
+  const mix = (i, k) => [lerp(T[i][0], T[i + 1][0], k), o + lerp(T[i][1], T[i + 1][1], k)];
+  return f => { if (f * N < n0) { const i = Math.floor(f * N); return mix(i, f * N - i); } const a = lerp(T[n0][2], T[N][2], (f * N - n0) / (N - n0)); let i = n0; while (i < N - 1 && T[i + 1][2] < a) i++; return mix(i, clamp((a - T[i][2]) / (T[i + 1][2] - T[i][2]), 0, 1)); };
+}
+const rowAt = (s, x, y) => { const U = upperAt(s, x); let a = 0, b = 1; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (U(m)[1] < y) a = m; else b = m; } return a; }; /* how far up the quarter (0..1) the skin reaches height y */
 function buildFuselage(s, yc, z0) {
   const NR = 40, xs = []; for (let i = 0; i <= 22; i++) xs.push(s.fw * 1.6 * pow(i / 22, 1.8)); const mid = 14, a = s.fw * 1.6, tl = s.fw * 3.3, b = s.L - tl; for (let i = 1; i <= mid; i++) xs.push(lerp(a, b, i / mid)); for (let i = 1; i <= 20; i++) xs.push(b + tl * i / 20);
   const P = [], U = [], I = [];
-  xs.forEach((x, i) => { const [w, h, o] = fuseAt(s, x), hu = humpAt(s, x); for (let j = 0; j <= NR; j++) { const th = j / NR * 2 * PI, up = max(0, -cos(th)), k = hu ? 1 - .2 * hu / 1.75 * smooth((up - .35) / .6) : 1; P.push(w * sin(th) * k, yc + o - h * cos(th) + hu * smooth(up / .8), z0 + x); U.push(x / s.L, 1 - j / NR); } });
+  xs.forEach((x, i) => { const [w, h, o] = fuseAt(s, x), up = upperAt(s, x); for (let j = 0; j <= NR; j++) { const th = j / NR * 2 * PI; if (cos(th) < -1e-9) { const [X, Y] = up(1 - abs(th - PI) / (PI / 2)); P.push(th < PI ? X : -X, yc + Y, z0 + x); } else P.push(w * sin(th), yc + o - h * cos(th), z0 + x); U.push(x / s.L, 1 - j / NR); } });
   for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < NR; j++) { const q = i * (NR + 1) + j; I.push(q, q + NR + 1, q + 1, q + 1, q + NR + 1, q + NR + 2); }
   return geo(P, I, U);
 }
@@ -78,11 +88,16 @@ function fuseTexture(s, key, low) {
   L.fuse(env);
   // panel lines, doors, windows
   g.strokeStyle = 'rgba(40,50,60,.10)'; g.lineWidth = 1; for (let x = s.fw * 1.4; x < s.L - s.fw; x += s.L > 50 ? 5.2 : 3.4) { g.beginPath(); g.moveTo(x * px, 0); g.lineTo(x * px, CH); g.stroke(); }
-  const decks = s.nose === 'a380' ? [-.55, 2.35] : s.hump ? [.1, 3.55] : [s.fh * .1], x0 = s.fw * 1.5, x1 = s.L - s.fw * 2.35;
-  const doors = s.cargo ? [.1] : s.hump ? [.1, .21, .4, .59, .8] : s.L > 50 ? [.095, .27, .56, .79] : s.L > 43 ? [.115, .33, .62, .84] : [.125, .855];
+  const decks = s.nose === 'a380' ? [-.55, 2.35] : s.hump ? [.47] : [s.fh * .1], x0 = s.fw * 1.5, x1 = s.L - s.fw * 2.35;
+  const doors = s.cargo ? [.128] : s.hump ? [.128, .32, .47, .64, .83] : s.L > 50 ? [.095, .27, .56, .79] : s.L > 43 ? [.115, .33, .62, .84] : [.125, .855];
   side(({ g, left }) => {
-    if (!s.cargo) decks.forEach((dy, k) => {
-      const xa = k ? x0 + 1.5 : x0, xb = k ? (s.hump ? s.L * .37 : x1 - 3) : x1; g.fillStyle = '#1b2430';
+    if (s.hump) { /* a jumbo's rows are set by height, so they stay straight along the nose and up the leaning side of the upper deck */
+      const row = (x, y) => rowAt(s, x, y) * circ / 4, win = (x, y) => { const a = row(x, y - .2), b = row(x, y + .2); g.beginPath(); g.roundRect(x - .13, a, .26, b - a, .09); g.fill(); }; g.fillStyle = '#1b2430';
+      if (!s.cargo) for (let x = 1.9; x < x1; x += .533) if (!doors.some(d => abs(d * s.L - x) < .85)) win(x, .47);
+      for (let x = s.cargo ? 11.4 : 10.6; x < (s.cargo ? 12.6 : 28.4); x += .533) if (s.cargo || (abs(x - 16.35) > .9 && (x < 25.6 || x > 27.3))) win(x, 3.45);
+      if (!s.cargo) { g.strokeStyle = L.dark ? 'rgba(220,225,230,.7)' : 'rgba(60,70,85,.75)'; g.lineWidth = .045; const a = row(16.35, 2.75), b = row(16.35, 4.5); g.beginPath(); g.roundRect(15.85, a, 1.0, b - a, .18); g.stroke(); }
+    } else if (!s.cargo) decks.forEach((dy, k) => {
+      const xa = k ? x0 + 1.5 : x0, xb = k ? x1 - 3 : x1; g.fillStyle = '#1b2430';
       for (let x = xa; x < xb; x += .533) { if (doors.some(d => abs(d * s.L - x) < .85)) continue; g.beginPath(); g.roundRect(x - .12, dy - .18, .24, .36, .1); g.fill(); }
     });
     g.strokeStyle = L.dark ? 'rgba(220,225,230,.7)' : 'rgba(60,70,85,.75)'; g.lineWidth = .045;
@@ -102,7 +117,7 @@ function cockpit({ g, s }) {
     dream: [[[1.2, 2], [2.05, 2], [2.35, 36], [1.5, 50]], [[1.55, 52], [2.42, 38], [3.15, 56], [2.35, 69]]],
     mask: [[[1.15, 2], [1.98, 2], [2.12, 28], [1.35, 40]], [[1.38, 42], [2.17, 30], [2.6, 45], [1.78, 57]], [[1.82, 58.5], [2.66, 46.5], [3.1, 56], [2.45, 70]]],
     a380: [[[1.35, 3], [1.95, 3], [2.05, 26], [1.45, 38]], [[1.48, 40], [2.1, 28], [2.42, 40], [1.75, 55]], [[1.79, 56.5], [2.47, 41.5], [2.78, 48], [2.3, 62]]],
-    jumbo: [[[2.9, 3], [3.9, 3], [4.05, 24], [3.05, 34]], [[3.1, 36], [4.1, 26], [4.6, 38], [3.6, 48]], [[3.65, 49.5], [4.66, 39.5], [5.2, 46], [4.5, 55]]],
+    jumbo: [[[4.85, 3], [6.0, 3], [6.15, 14], [4.95, 18]], [[5.0, 20], [6.2, 16], [6.8, 27], [5.7, 39]], [[5.76, 40.5], [6.86, 28.5], [7.45, 35], [6.95, 47]]],
   }[k];
   const sc = k === 'jumbo' ? 1 : k === 'a380' ? f * .72 : s.L > 50 ? f * .84 : f, draw = (P, pad) => { for (const m of [u, ur]) { g.beginPath(); P.forEach(([x, a], i) => { const q = m(x * sc, a); i ? g.lineTo(...q) : g.moveTo(...q); }); g.closePath(); g.fill(); if (pad) { g.lineWidth = pad; g.stroke(); } } };
   if (k === 'mask') { g.fillStyle = g.strokeStyle = '#0c0e12'; g.lineJoin = 'round'; for (const P of sets) draw(P, 14); } else { g.strokeStyle = 'rgba(70,78,88,.8)'; g.fillStyle = '#111820'; for (const P of sets) draw(P, 4); }
@@ -140,7 +155,7 @@ export const LIV = {
         // crescent stays to the left of the star on both sides
         const d = left ? 1 : -1, cx = L * .762, cy = f * .1, r = f * .25; g.fillStyle = Y; g.beginPath(); g.arc(cx - d * r * .45, cy, r, 0, 7); g.arc(cx - d * r * .2, cy, r * .86, 0, 7, true); g.fill('evenodd'); g.fillStyle = BLUE; g.beginPath(); g.arc(cx - d * r * .16, cy, r * .85, 0, 7); g.fill();
         g.fillStyle = Y; g.beginPath(); for (let i = 0; i < 28; i++) { const q = i % 2 ? r * .36 : r * .76, a = i / 28 * 2 * PI; g[i ? 'lineTo' : 'moveTo'](cx + d * r * .72 + cos(a) * q, cy + sin(a) * q); } g.fill();
-        const h = f * .36; pair(text, left, L * .165, f * .235, h, h * .06, ['malaysia', 'italic 800 ' + SANS, NAVY], ['airlines', 'italic 400 ' + SANS, NAVY]); flag(g, L * .135, f * .27, f * .13); }); },
+        const h = s.hump ? 1.45 : f * .36, tx = L * (s.hump ? .142 : .165), wd = pair(text, left, tx, s.hump ? 1.08 : f * .235, h, h * .06, ['malaysia', 'italic 800 ' + SANS, NAVY], ['airlines', 'italic 400 ' + SANS, NAVY]); if (s.hump) flag(g, tx + wd + .5, 1.2, .8); else flag(g, L * .135, f * .27, f * .13); }); }, /* on a jumbo the titles sit between the two window rows */
     tail(g) { g.fillStyle = '#f7f8fa'; g.fillRect(0, 0, 512, 512); wau(g, 288, 225, 92, RED, NAVY); } },
   bungaraya: { eng: '#d5121e', tip: '#d5121e', belly: '#d9dce1',
     fuse(e) { const { s } = e, L = s.L, f = s.fh; e.all('#f6f6f7');
@@ -151,7 +166,7 @@ export const LIV = {
         for (const [a, b, c, d, k, w, col] of [[.045, -.12, .3, .42, .5, .13, '#ffc530'], [.07, -.34, .33, .02, .42, .1, '#ffe9b0'], [.1, .5, .36, -.42, -.35, .12, '#ffb52a'], [.15, .62, .4, -.2, -.4, .06, '#fff3d6'], [.05, .12, .24, -.5, .1, .07, '#fff'], [.3, -.42, .56, .08, .3, .07, '#ffb52a'], [.34, -.5, .6, -.1, .25, .04, '#fff3d6']]) ribbon(g, L * a, f * b, L * c, f * d, f * k, f * w * .3, f * w, col);
         const hib = (cx, cy, r, rot) => { g.save(); g.translate(cx, cy); g.rotate(rot); for (let i = 0; i < 5; i++) { g.save(); g.rotate(i * 2 * PI / 5); const k = g.createRadialGradient(0, 0, r * .05, 0, 0, r); k.addColorStop(0, '#7d0610'); k.addColorStop(.4, '#c90f1b'); k.addColorStop(1, '#e8323a'); g.fillStyle = k; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-r * .75, r * .3, -r * .65, r * .95, -r * .22, r * .93); g.quadraticCurveTo(-r * .1, r * 1.05, 0, r * .94); g.quadraticCurveTo(r * .14, r * 1.06, r * .25, r * .92); g.bezierCurveTo(r * .68, r * .9, r * .72, r * .3, 0, 0); g.fill(); g.strokeStyle = 'rgba(110,5,14,.55)'; g.lineWidth = r * .03; for (const v of [-.25, 0, .25]) { g.beginPath(); g.moveTo(0, r * .1); g.quadraticCurveTo(v * r * .6, r * .5, v * r, r * .82); g.stroke(); } g.restore(); } g.strokeStyle = '#ffd34a'; g.lineWidth = r * .07; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(r * .35, r * .3, r * .75, r * .32); g.stroke(); g.fillStyle = '#ffd34a'; for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(r * (.5 + i * .045), r * (.33 + (i % 2) * .09 - .05), r * .045, 0, 7); g.fill(); } g.restore(); };
         hib(L * .605, f * .12, f * .5, .3); hib(L * .72, f * .2, f * .43, 1.1); hib(L * .655, -f * .22, f * .3, 2); hib(L * .775, -f * .02, f * .24, .6); hib(L * .1, f * .42, f * .3, .5);
-        const h = f * .42; text('malaysia', L * .275, f * .2, h, '800 ' + SANS, NAVY); text('An experience redefined', L * .455, f * .22, f * .17, 'italic 500 $px "Segoe Script", "Brush Script MT", cursive', '#fff'); flag(g, L * .155, f * .24, f * .15);
+        const h = s.hump ? 1.6 : f * .42; text('malaysia', L * (s.hump ? .15 : .275), s.hump ? 1.05 : f * .2, h, '800 ' + SANS, NAVY); text('An experience redefined', L * .455, f * .22, f * .17, 'italic 500 $px "Segoe Script", "Brush Script MT", cursive', '#fff'); if (s.hump) flag(g, L * .262, 1.2, .8); else flag(g, L * .155, f * .24, f * .15);
       }); },
     tail(g) { g.fillStyle = '#f6f6f7'; g.fillRect(0, 0, 512, 512); wau(g, 288, 225, 92, RED, '#1b2f86'); } },
   mh380: { eng: '#f7f8fa', tip: '#1f4388', belly: '#e9ebee',
@@ -172,7 +187,7 @@ export const LIV = {
         band('#14204f', [0, -.5, .35, .45, 1, .72], [0, -.56, .35, .38, 1, .64]); band('#14204f', [0, -.8, .35, .3, 1, .56], [.22, -1, .5, 0, 1, .2]); band('#2f86dc', [.27, -1, .55, -.05, 1, .12], [.62, -1, .8, -.5, 1, -.36]); } },
     tail(g) { g.fillStyle = '#f7f8fa'; g.fillRect(0, 0, 512, 512); wau(g, 318, 250, 105, '#1b3274', '#1b3274', .81); } },
   boeing: { eng: '#f2f4f7', tip: '#0a3f94', belly: '#cfd5dc',
-    fuse(e) { const { s } = e, L = s.L, f = s.fh; e.all('#f4f6f9'); e.side(({ g, text }) => { ribbon(g, L * .02, -f * .35, L, f * .5, -f * .7, f * .1, f * 1.1, '#0a3f94'); ribbon(g, L * .02, -f * .28, L, f * .72, -f * .66, .05, f * .12, '#5aa7de'); text('BOEING', L * .16, f * .24, f * .32, 'italic 800 ' + SANS, '#0a3f94'); }); },
+    fuse(e) { const { s } = e, L = s.L, f = s.fh; e.all('#f4f6f9'); e.side(({ g, text }) => { ribbon(g, L * .02, -f * .35, L, f * .5, -f * .7, f * .1, f * 1.1, '#0a3f94'); ribbon(g, L * .02, -f * .28, L, f * .72, -f * .66, .05, f * .12, '#5aa7de'); text('BOEING', L * .16, s.hump ? 1.05 : f * .24, s.hump ? 1.5 : f * .32, 'italic 800 ' + SANS, '#0a3f94'); }); },
     tail(g, m) { g.fillStyle = '#0a3f94'; g.fillRect(0, 0, 512, 512); g.strokeStyle = '#5aa7de'; g.lineWidth = 16; g.beginPath(); g.arc(120, 620, 420, -1.5, -.2); g.stroke(); } },
   max: { eng: '#f2f4f7', tip: '#e2521d', belly: '#cfd5dc',
     fuse(e) { const { s } = e, L = s.L, f = s.fh; e.all('#f6f7f9'); e.side(({ g, text, left }) => { ribbon(g, L * .3, -f * .8, L, f * .55, -f * .2, .1, f * 1.1, '#0b4ea2'); ribbon(g, L * .3, -f * .62, L, f * .78, -f * .2, .06, f * .14, '#e2521d'); pair(text, left, L * .15, f * .24, f * .33, .5, [s.short, 'italic 800 ' + SANS, '#0b4ea2'], ['MAX', 'italic 400 ' + SANS, '#e2521d']); }); },
@@ -196,9 +211,10 @@ export const LIV = {
     fuse(e) { const { s } = e, L = s.L, f = s.fh; e.all('#f7f6f3'); titles(e, 'Emirates', L * .13, f * .02, f * .27, '#c5a15a', 'bold $px Georgia, "Times New Roman", serif'); e.side(({ text }) => { text('Emirates', L * .4, -f * .52, f * .2, 'bold $px Georgia, serif', '#d71921'); }); },
     tail(g) { g.fillStyle = '#f7f6f3'; g.fillRect(0, 0, 512, 512); const c = ['#00732f', '#fff', '#111', '#d71921']; const wave = (y0, h, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(140, y0 + 60); g.bezierCurveTo(260, y0 - 30, 380, y0 + 70, 512, y0); g.lineTo(512, y0 + h); g.bezierCurveTo(380, y0 + h + 70, 260, y0 + h - 30, 60, y0 + h + 60); g.fill(); }; g.fillStyle = '#d71921'; g.beginPath(); g.moveTo(200, 0); g.bezierCurveTo(290, 160, 190, 330, 60, 512); g.lineTo(0, 512); g.lineTo(0, 0); g.fill(); wave(60, 95, c[0]); wave(155, 95, c[1]); wave(250, 95, c[2]); } },
   cathay80: { eng: '#f4f5f6', tip: '#0a5c40', belly: '#cdd1d5', tipStripe: ['#0a5c40', '#f4f5f6'],
-    fuse(e) { const { s } = e, L = s.L, f = s.fh, w = s.fw, G = '#0a5c40', d = s.hump ? .1 : f * .1; e.all('#f6f7f5'); e.belly('#cdd1d5', -f * .4);
+    fuse(e) { const { s } = e, L = s.L, f = s.fh, w = s.fw, G = '#0a5c40', d = s.hump ? .47 : f * .1; e.all('#f6f7f5'); e.belly('#cdd1d5', -f * .4);
       e.side(({ g, text, left }) => { /* one band on the window line, dropping under the cockpit windows to wrap the nose */
-        g.fillStyle = G; g.beginPath(); g.moveTo(0, d - f * .16); g.bezierCurveTo(w * .55, d - f * .02, w * .95, d - f * .01, w * 1.5, d + f * .12); g.lineTo(L, d + f * .12); g.lineTo(L, d - f * .12); g.lineTo(w * 1.5, d - f * .12); g.bezierCurveTo(w * .95, d - f * .2, w * .5, d - f * .34, 0, d - f * .56); g.fill();
+        g.fillStyle = G; g.beginPath(); g.moveTo(0, d - f * .16); const top = x => (s.hump ? rowAt(s, x, f / 2 * sin((d + f * .12) / e.circ * 2 * PI)) * e.circ / 4 : d + f * .12); /* under a jumbo's hump the edge is set by height so it stays level */
+        g.bezierCurveTo(w * .55, d - f * .02, w * .95, d - f * .01, w * 1.5, top(w * 1.5)); for (let x = w * 1.5 + 1; x < L * .5; x++) g.lineTo(x, top(x)); g.lineTo(L, d + f * .12); g.lineTo(L, d - f * .12); g.lineTo(w * 1.5, d - f * .12); g.bezierCurveTo(w * .95, d - f * .2, w * .5, d - f * .34, 0, d - f * .56); g.fill();
         const h = f * .25; pair(text, left, L * (s.cargo ? .32 : .16), d + f * .2, h, h * 1.1, ['CATHAY', '900 ' + SANS, '#d0202e'], ['PACIFIC', '900 ' + SANS, '#d0202e']);
         const n = (c, k) => { for (let a = 0; a < (k ? 12 : 1); a++) text('80', L * .7 + cos(a * PI / 6) * k, d - f * .26 + sin(a * PI / 6) * k, f * .56, '500 ' + SANS, c); }; n(G, f * .045); n('#f6f7f5', 0); }); },
     nac(g) { g.fillStyle = '#0a5c40'; for (const x of [70, 1024 - 190]) g.fillRect(x, 0, 120, 512); },
@@ -285,7 +301,7 @@ export function buildAircraft(s, livKey, { low = false } = {}) {
   if (low) for (const q of spoilers) root.remove(q);
   const qx = new THREE.Quaternion(), st = { flap: 0, sp: 0, gear: 1, rev: 0 };
   root.userData = {
-    spec: s, eye: new THREE.Vector3(-s.fw * .14, yc + (s.hump ? s.fh * .32 + s.hump : s.fh * (s.nose === 'a380' ? .1 : .23)), z0 + s.fw * .72), tail: L0, z0, yc, halfSpan: s.span / 2, tailTop: s.H, tipY: tp.y, tipZ: tp.z, engines: ends, wingEye: new THREE.Vector3(-s.fw * .5 - .35, yc + s.fh * .14, zLE + W.root * 1.12),
+    spec: s, eye: new THREE.Vector3(-s.fw * .14, yc + (s.hump ? 3.75 : s.fh * (s.nose === 'a380' ? .1 : .23)), z0 + (s.hump ? 5.9 : s.fw * .72)), tail: L0, z0, yc, halfSpan: s.span / 2, tailTop: s.H, tipY: tp.y, tipZ: tp.z, engines: ends, wingEye: new THREE.Vector3(-s.fw * .5 - .35, yc + s.fh * .14, zLE + W.root * 1.12),
     strike: Math.atan2(yc - s.fh * .42, L0 * .82), M,
     animate(dt, a) {
       for (const f of fans) f.rotation.z += dt * (4 + a.n1 * 60);
