@@ -3,8 +3,8 @@
 // The Overpass query is in tools/extras.overpassql (set the bounding box around the airport first).
 // Output coordinates are whole metres (x east, z south) from the airport reference point.
 import fs from 'node:fs';
-import { AIRPORTS, NEXT } from './places.mjs';
-const [, , IN, ID] = process.argv, A = { ...AIRPORTS, ...NEXT }[ID], KX = 111320 * Math.cos(4 * Math.PI / 180), KY = 110574, hyp = Math.hypot;
+import { AIRPORTS, NEXT, kxOf } from './places.mjs';
+const [, , IN, ID] = process.argv, A = { ...AIRPORTS, ...NEXT }[ID], KX = kxOf(A.lat), KY = 110574, hyp = Math.hypot;
 const els = JSON.parse(fs.readFileSync(IN)).elements, pr = p => [(p.lon - A.lon) * KX, -(p.lat - A.lat) * KY], num = v => (isFinite(parseFloat(v)) ? parseFloat(v) : 0);
 const segD = (a, b, p) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l)); return hyp(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t); };
 function simplify(P, tol) { if (P.length < 3) return P; const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st = [[0, P.length - 1]]; while (st.length) { const [a, b] = st.pop(); let m = 0, k = -1; for (let i = a + 1; i < b; i++) { const d = segD(P[a], P[b], P[i]); if (d > m) { m = d; k = i; } } if (m > tol) { keep[k] = 1; st.push([a, k], [k, b]); } } return P.filter((_, i) => keep[i]); }

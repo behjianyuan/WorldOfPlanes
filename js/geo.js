@@ -1,5 +1,10 @@
-// One flat world frame for all of Malaysia: x = metres east, z = metres south of (4N, 109E).
-export const LAT0 = 4, LON0 = 109, KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KY = 110574;
+// One flat world frame: x = metres east, z = metres south of (4N, 109E). A flat map is only true to scale near one latitude
+// (the frame latitude), so the game re-scales x around whichever airports are nearest the plane: see setFrame and main.js reframe().
+export const LAT0 = 4, LON0 = 109, KY = 110574; export let KX = 111320 * Math.cos(LAT0 * Math.PI / 180), FRAME = LAT0;
+/** Frame latitude for a place. Malaysia, Singapore and Phuket share 4N, as their files were built; further north each half degree has its own. */
+export const frameLat = lat => (lat < 8.5 ? LAT0 : Math.round(lat * 2) / 2);
+/** Switches the frame latitude. Returns the factor every world x grows by (z never changes). */
+export function setFrame(lat) { const k = 111320 * Math.cos(lat * Math.PI / 180), r = k / KX; KX = k; FRAME = lat; for (const p of Object.values(PORTS)) p.x = toX(p.lon); return r; }
 export const toX = lon => (lon - LON0) * KX, toZ = lat => -(lat - LAT0) * KY, toLon = x => LON0 + x / KX, toLat = z => LAT0 - z / KY;
 export const FT = .3048, KT = .514444, NM = 1852, G0 = 9.80665, D2R = Math.PI / 180;
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, sstep = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -9,6 +14,7 @@ export function segNear(ax, az, bx, bz, x, z) { const dx = bx - ax, dz = bz - az
 // Aerodrome reference elevations in feet (AIP).
 export const PORTS = {
   KUL: { icao: 'WMKK', name: 'Kuala Lumpur International Airport', city: 'Kuala Lumpur', lat: 2.7456, lon: 101.7072, elev: 69 },
+  SIN: { icao: 'WSSS', name: 'Singapore Changi Airport', city: 'Singapore', lat: 1.3592, lon: 103.9894, elev: 22 },
   PEN: { icao: 'WMKP', name: 'Penang International Airport', city: 'Penang', lat: 5.2971, lon: 100.2769, elev: 11 },
   IPH: { icao: 'WMKI', name: 'Sultan Azlan Shah Airport', city: 'Ipoh', lat: 4.5680, lon: 101.0920, elev: 130 },
   AOR: { icao: 'WMKA', name: 'Sultan Abdul Halim Airport', city: 'Alor Setar', lat: 6.1939, lon: 100.4008, elev: 15 },
@@ -28,6 +34,13 @@ export const PORTS = {
   MYY: { icao: 'WBGR', name: 'Miri International Airport', city: 'Miri', lat: 4.3220, lon: 113.9868, elev: 59 },
   SDK: { icao: 'WBKS', name: 'Sandakan Airport', city: 'Sandakan', lat: 5.9009, lon: 118.0595, elev: 46 },
   LDU: { icao: 'WBKD', name: 'Lahad Datu Airport', city: 'Lahad Datu', lat: 5.0322, lon: 118.3240, elev: 48 },
+  HKT: { icao: 'VTSP', name: 'Phuket International Airport', city: 'Phuket', lat: 8.1132, lon: 98.3169, elev: 82 },
+  BKK: { icao: 'VTBS', name: 'Suvarnabhumi Airport', city: 'Bangkok', lat: 13.6900, lon: 100.7501, elev: 5 },
+  DMK: { icao: 'VTBD', name: 'Don Mueang International Airport', city: 'Bangkok Don Mueang', lat: 13.9126, lon: 100.6068, elev: 9 },
+  HKG: { icao: 'VHHH', name: 'Hong Kong International Airport', city: 'Hong Kong', lat: 22.3080, lon: 113.9185, elev: 28 },
+  MFM: { icao: 'VMMC', name: 'Macau International Airport', city: 'Macau', lat: 22.1496, lon: 113.5915, elev: 20 },
+  SZX: { icao: 'ZGSZ', name: "Shenzhen Bao'an International Airport", city: 'Shenzhen', lat: 22.6393, lon: 113.8107, elev: 13 },
+  CAN: { icao: 'ZGGG', name: 'Guangzhou Baiyun International Airport', city: 'Guangzhou', lat: 23.3924, lon: 113.2988, elev: 50 },
 };
 for (const [k, p] of Object.entries(PORTS)) Object.assign(p, { id: k, x: toX(p.lon), z: toZ(p.lat), y: p.elev * FT });
 

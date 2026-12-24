@@ -3,12 +3,12 @@
 // Output coordinates are decimetres (x east, z south) from the airport / city centre.
 import fs from 'node:fs';
 import path from 'node:path';
-import { AIRPORTS, NEXT, CITIES } from './places.mjs';
+import { AIRPORTS, NEXT, CITIES, kxOf } from './places.mjs';
 const [, , IN, OUT] = process.argv;
-const KX = 111320 * Math.cos(4 * Math.PI / 180), KY = 110574;
+const KY = 110574;
 const load = n => { try { return JSON.parse(fs.readFileSync(path.join(IN, n + '.json'))).elements; } catch { return null; } };
 const hyp = Math.hypot, r1 = v => Math.round(v * 10);
-const proj = c => p => [(p.lon - c.lon) * KX, -(p.lat - c.lat) * KY];
+const proj = c => p => [(p.lon - c.lon) * kxOf(c.lat), -(p.lat - c.lat) * KY];
 const key = p => Math.round(p[0] * 20) + ',' + Math.round(p[1] * 20);
 const area = P => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
 const inside = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
@@ -42,6 +42,7 @@ for (const [iata, A] of Object.entries({ ...AIRPORTS, ...NEXT })) {
   // --- runways ---
   const rw = {}, disp = [];
   for (const e of of('runway')) { if (!e.geometry) continue; const P = e.geometry.map(pr); if (e.tags.runway === 'displaced threshold') { disp.push(P); continue; } const L = hyp(P[0][0] - P.at(-1)[0], P[0][1] - P.at(-1)[1]); if (!e.tags.ref || L < 300) continue; const o = rw[e.tags.ref]; if (!o) rw[e.tags.ref] = { L, P, w: num(e.tags.width) || 45 }; else { let best = [0]; const Q = [o.P[0], o.P.at(-1), P[0], P.at(-1)]; for (const a of Q) for (const b of Q) { const d = hyp(a[0] - b[0], a[1] - b[1]); if (d > best[0]) best = [d, a, b]; } o.L = best[0]; o.P = [best[1], best[2]]; o.w = Math.max(o.w, num(e.tags.width)); } }
+  for (const k in rw) if (rw[k].L < 600) delete rw[k]; // stubs and leftovers mapped as runways (Don Mueang 10/28, 415 m); the shortest real strip here is 732 m
   const runways = Object.entries(rw).map(([ref, r]) => {
     let a = r.P[0], b = r.P.at(-1); const [n1, n2] = ref.split('/'); let brg = (Math.atan2(b[0] - a[0], -(b[1] - a[1])) * 180 / Math.PI + 360) % 360; const want = parseInt(n1) * 10;
     if (Math.abs(((brg - want + 540) % 360) - 180) > 90) [a, b] = [b, a];
@@ -120,6 +121,8 @@ for (const [iata, A] of Object.entries({ ...AIRPORTS, ...NEXT })) {
     const cells = new Uint8Array(N * N); const LB = lakes.map(P => ({ P, x0: Math.min(...P.map(p => p[0])), x1: Math.max(...P.map(p => p[0])), z0: Math.min(...P.map(p => p[1])), z1: Math.max(...P.map(p => p[1])) }));
     const side = (x, z) => { let b = null; const bi = Math.floor(x / B), bj = Math.floor(z / B); for (let q = 0; q < 40; q++) { if (b && b.d < (q - 1) * B) break; for (let i = -q; i <= q; i++) for (let j = -q; j <= q; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== q) continue; for (const s of g.get((bi + i) + ',' + (bj + j)) || []) { const n = segNear(s[0], s[1], x, z), dx = s[1][0] - s[0][0], dz = s[1][1] - s[0][1], cr = (dx * (z - s[0][1]) - dz * (x - s[0][0])) / (hyp(dx, dz) || 1); if (!b || n.d < b.d - 1e-6 || (n.d < b.d + 1e-6 && Math.abs(cr) > Math.abs(b.cr))) b = { d: n.d, cr }; } } } return b && b.cr > 0; };
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = -R + (i + .5) * cell, z = -R + (j + .5) * cell; let w = segs.length && side(x, z) ? 1 : 0; if (!w) for (const l of LB) if (x > l.x0 && x < l.x1 && z > l.z0 && z < l.z1 && inside(l.P, x, z)) { w = 2; break; } cells[j * N + i] = w; }
+    // taxiways and runways on bridges or causeways over the sea (Macau) stand on land, not water
+    for (const [ea, eb, , ew] of edges) { const p = nodes[ea], q = nodes[eb], rad = (ew || 23) / 2 + 24, c = v => Math.max(0, Math.min(N - 1, Math.floor((v + R) / cell))); for (let j = c(Math.min(p[1], q[1]) - rad); j <= c(Math.max(p[1], q[1]) + rad); j++) for (let i = c(Math.min(p[0], q[0]) - rad); i <= c(Math.max(p[0], q[0]) + rad); i++) if (cells[j * N + i] && segNear(p, q, -R + (i + .5) * cell, -R + (j + .5) * cell).d < rad) cells[j * N + i] = 0; }
     const rle = []; let v = cells[0], n = 0; for (const c of cells) { if (c === v) n++; else { rle.push(v, n); v = c; n = 1; } } rle.push(v, n); mask = { n: N, c: cell, r: R, d: rle };
   }
   const flat = P => P.flatMap(p => [r1(p[0]), r1(p[1])]);

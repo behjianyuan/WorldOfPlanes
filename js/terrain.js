@@ -22,7 +22,6 @@ export class Terrain {
   constructor(scene, ports, { mobile = false, uniforms }) {
     this.group = new THREE.Group(); scene.add(this.group); this.ports = ports; this.K = mobile ? 1.15 : 1.75; this.maxZ = mobile ? 15 : 16; this.imgMax = 14; this.uniforms = uniforms; this.el = new Elevation(mobile ? 90 : 220);
     this.tiles = new Map(); this.tex = new Map(); this.roots = []; this.jobs = 0; this.maxJobs = mobile ? 8 : 14; this.frame = 0; this.tmp = { h: 0, w: 0 };
-    const z = 6; for (let x = Math.floor(tx(97.5, z)); x <= Math.floor(tx(119.5, z)); x++) for (let y = Math.floor(ty(9, z)); y <= Math.floor(ty(-1.5, z)); y++) this.roots.push([z, x, y]);
     this.index = this.makeIndex();
   }
   makeIndex() { const I = [], n = SEG + 1; for (let j = 0; j < SEG; j++) for (let i = 0; i < SEG; i++) { const a = j * n + i; I.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); } const edge = []; for (let i = 0; i <= SEG; i++) edge.push(i); for (let j = 1; j <= SEG; j++) edge.push(j * n + SEG); for (let i = SEG - 1; i >= 0; i--) edge.push(SEG * n + i); for (let j = SEG - 1; j >= 0; j--) edge.push(j * n); this.edge = edge; const o = n * n; for (let k = 0; k < edge.length - 1; k++) { I.push(edge[k], edge[k + 1], o + k, edge[k + 1], o + k + 1, o + k); } return new THREE.BufferAttribute(new Uint16Array(I), 1); }
@@ -51,12 +50,14 @@ float wa=smoothstep(.35,.65,vW); vec3 im=texture2D(map,vMapUv).rgb; wa=max(wa,(1
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setAttribute('aw', new THREE.BufferAttribute(W, 1)); g.setIndex(this.index); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (lo + hi) / 2, 0), Math.hypot(w * .71, (hi - lo) / 2 + sk));
       const m = new THREE.Mesh(g, this.material(map)); m.receiveShadow = z >= 14; m.visible = false; m.matrixAutoUpdate = true; Object.assign(T, { mesh: m, cx, cz, hi, state: 2 }); this.group.add(m);
     } finally { this.jobs--; } }
+  /** The map frame changed: every tile keeps its place on Earth, so its x grows by r. */
+  rescale(r) { for (const T of this.tiles.values()) if (T.mesh) { T.cx *= r; T.mesh.scale.x *= r; } }
   update(cam, origin) { // cam: absolute world position
     this.frame++; const show = new Set(), want = []; const visit = (z, x, y) => {
       const key = z + '/' + x + '/' + y, T = this.tiles.get(key), x0 = toX(lonT(x, z)), x1 = toX(lonT(x + 1, z)), z0 = toZ(latT(y, z)), z1 = toZ(latT(y + 1, z)), dx = Math.max(x0 - cam.x, 0, cam.x - x1), dz = Math.max(z0 - cam.z, 0, cam.z - z1), dy = Math.max(0, cam.y - (T?.hi ?? 0)), d = Math.hypot(dx, dy, dz), s = x1 - x0; if (T) T.used = this.frame; else want.push([d / s + (z > 11 ? 0 : -5 + z * .1), z, x, y]);
       const split = z < this.maxZ && d < s * this.K; if (split) { const ch = [[x * 2, y * 2], [x * 2 + 1, y * 2], [x * 2, y * 2 + 1], [x * 2 + 1, y * 2 + 1]]; const ok = ch.every(([a, b]) => { const c = this.tiles.get((z + 1) + '/' + a + '/' + b); return c?.state === 2; }); if (ok || T?.state !== 2) { let any = true; for (const c of ch) any = visit(z + 1, ...c) && any; if (any) return true; } else { for (const [a, b] of ch) { const k = (z + 1) + '/' + a + '/' + b, c = this.tiles.get(k); if (c) c.used = this.frame; else want.push([d / s, z + 1, a, b]); } } }
       if (T?.state === 2) { show.add(T); return true; } return false; };
-    for (const r of this.roots) visit(...r);
+    { const z = 6, lo = toLon(cam.x), la = clamp(toLat(cam.z), -70, 70); for (let x = Math.floor(tx(lo - 11, z)); x <= Math.floor(tx(lo + 11, z)); x++) for (let y = Math.floor(ty(la + 9, z)); y <= Math.floor(ty(la - 9, z)); y++) visit(z, x, y); } // the ground within about 1,000 km
     want.sort((a, b) => a[0] - b[0]); this.pending = want.length + this.jobs; for (const [p, z, x, y] of want) { if (this.jobs >= this.maxJobs) break; if (!this.tiles.has(z + '/' + x + '/' + y)) this.build(z, x, y, -p); }
     for (const [k, T] of this.tiles) { if (T.mesh) { T.mesh.visible = show.has(T); T.mesh.position.set(T.cx - origin.x, 0, T.cz - origin.z); } if (T.state === 2 && this.frame - T.used > 240) { this.group.remove(T.mesh); T.mesh.geometry.dispose(); T.mesh.material.dispose(); this.drop(T.tx); this.tiles.delete(k); } }
   }

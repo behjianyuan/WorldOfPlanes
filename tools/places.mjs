@@ -4,7 +4,11 @@ export const AIRPORTS = {
   LGK: { lat: 6.3297, lon: 99.7287, r: 3000 }, KBR: { lat: 6.1685, lon: 102.2930, r: 2400 },
   TGG: { lat: 5.3826, lon: 103.1030, r: 2800 }, JHB: { lat: 1.6413, lon: 103.6696, r: 3200 },
   MKZ: { lat: 2.2656, lon: 102.2528, r: 2200 }, KCH: { lat: 1.4847, lon: 110.3470, r: 3000 },
-  BKI: { lat: 5.9372, lon: 116.0512, r: 3000 },
+  BKI: { lat: 5.9372, lon: 116.0512, r: 3000 }, SIN: { lat: 1.3592, lon: 103.9894, r: 4800 },
+  HKT: { lat: 8.1132, lon: 98.3169, r: 2800 }, BKK: { lat: 13.6900, lon: 100.7501, r: 5200 }, DMK: { lat: 13.9126, lon: 100.6068, r: 3800 },
+  HKG: { lat: 22.3080, lon: 113.9185, r: 4500 }, MFM: { lat: 22.1496, lon: 113.5915, r: 2800 }, SZX: { lat: 22.6393, lon: 113.8107, r: 4200 }, CAN: { lat: 23.3924, lon: 113.2988, r: 5000 },
+  TPE: { lat: 25.0777, lon: 121.2328, r: 4200 }, OKA: { lat: 26.1958, lon: 127.6459, r: 3200 }, SHA: { lat: 31.1979, lon: 121.3363, r: 3600 }, PVG: { lat: 31.1443, lon: 121.8083, r: 5500 },
+  ICN: { lat: 37.4602, lon: 126.4407, r: 5500 }, PUS: { lat: 35.1795, lon: 128.9382, r: 3400 }, FUK: { lat: 33.5859, lon: 130.4507, r: 3000 }, KIX: { lat: 34.4320, lon: 135.2304, r: 4500 },
 };
 export const CITIES = {
   KualaLumpur: { lat: 3.150, lon: 101.705, r: 4500 }, PetalingJaya: { lat: 3.105, lon: 101.645, r: 3000 },
@@ -27,3 +31,6 @@ export const NEXT = {
   SDK: { lat: 5.9009, lon: 118.0595, r: 2600 }, LDU: { lat: 5.0322, lon: 118.3240, r: 2000 },
   SZB: { lat: 3.1306, lon: 101.5490, r: 3200 },
 };
+
+// East-west metres per degree at an airport: the same frame latitude the game uses there (js/geo.js frameLat).
+export const kxOf = lat => 111320 * Math.cos((lat < 8.5 ? 4 : Math.round(lat * 2) / 2) * Math.PI / 180);
