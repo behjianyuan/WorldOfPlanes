@@ -16,5 +16,28 @@ export const FLEET = {
   A35K: { name: 'Airbus A350-1000', short: 'A350-1000', L: 73.79, span: 64.75, H: 17.08, fw: 5.96, fh: 6.09, eng: 2, T: 431500, S: 464.3, mtow: 319000, oew: 155000, mlw: 236000, fuel: 124650, pax: 366, mach: .85, ceil: 41450, vr: 157, vref: 146, ldr: 2200, e: { y: 10.5, d: 3.75, l: 6.7, chev: 0 }, tip: 'a350', nose: 'mask', gear: 3, liv: ['carbon', 'airbus'] },
   A388: { name: 'Airbus A380-800', short: 'A380-800', L: 72.72, span: 79.75, H: 24.09, fw: 7.14, fh: 8.41, eng: 4, T: 348000, S: 845, mtow: 575000, oew: 277000, mlw: 394000, fuel: 254000, pax: 494, mach: .85, ceil: 43000, vr: 151, vref: 138, ldr: 2200, e: { y: 14.9, y2: 25.7, d: 3.6, l: 5.8, chev: 0 }, tip: 'fence', nose: 'a380', gear: 4, liv: ['mh380', 'emirates', 'airbus'] },
 };
+// Engine types. bpf: fan blade-passing tone in Hz at 100% N1 (blades x rpm / 60). shaft: fan shaft turns per second at 100% N1 (the "buzz-saw" note).
+// buzz, whine, howl: how strongly that engine is known for each sound (0 to 1). rate: pitch of the recorded rumble; big fans sound lower. Figures are approximate.
+export const ENGINES = {
+  cfm567: { name: 'CFM56-7B', by: 'CFM International', bpf: 2070, shaft: 86, buzz: .9, whine: .8, howl: 0, rate: 1.04 },
+  cfm565: { name: 'CFM56-5B', by: 'CFM International', bpf: 3000, shaft: 83, buzz: .85, whine: .8, howl: 0, rate: 1.04 },
+  leap1b: { name: 'LEAP-1B', by: 'CFM International', bpf: 1320, shaft: 73, buzz: .45, whine: .5, howl: .55, rate: 1 },
+  leap1a: { name: 'LEAP-1A', by: 'CFM International', bpf: 1157, shaft: 64, buzz: .45, whine: .5, howl: .45, rate: .98 },
+  pw1100: { name: 'PW1100G geared turbofan', by: 'Pratt & Whitney', bpf: 1093, shaft: 55, buzz: .2, whine: .35, howl: .9, rate: .98 },
+  pw4168: { name: 'PW4168A', by: 'Pratt & Whitney', bpf: 2040, shaft: 60, buzz: 1, whine: .7, howl: 0, rate: .95 },
+  cf680: { name: 'CF6-80E1', by: 'General Electric', bpf: 1881, shaft: 55, buzz: .9, whine: .65, howl: 0, rate: .95 },
+  genx1b: { name: 'GEnx-1B', by: 'General Electric', bpf: 768, shaft: 43, buzz: .5, whine: .5, howl: .3, rate: .93 },
+  genx2b: { name: 'GEnx-2B', by: 'General Electric', bpf: 850, shaft: 47, buzz: .5, whine: .5, howl: .3, rate: .93 },
+  ge9x: { name: 'GE9X', by: 'General Electric', bpf: 628, shaft: 39, buzz: .4, whine: .45, howl: .2, rate: .88 },
+  trent1000: { name: 'Trent 1000', by: 'Rolls-Royce', bpf: 894, shaft: 45, buzz: .4, whine: .65, howl: 0, rate: .93 },
+  xwb84: { name: 'Trent XWB-84', by: 'Rolls-Royce', bpf: 990, shaft: 45, buzz: .35, whine: .6, howl: 0, rate: .92 },
+  xwb97: { name: 'Trent XWB-97', by: 'Rolls-Royce', bpf: 1010, shaft: 46, buzz: .4, whine: .6, howl: 0, rate: .9 },
+  trent900: { name: 'Trent 900', by: 'Rolls-Royce', bpf: 1160, shaft: 48, buzz: .5, whine: .65, howl: 0, rate: .9 },
+  gp7200: { name: 'GP7200', by: 'Engine Alliance (GE and Pratt & Whitney)', bpf: 1095, shaft: 46, buzz: .5, whine: .5, howl: 0, rate: .9 },
+};
+// Which engine each aircraft has. Where the airline or paint scheme decides it, the list is by livery.
+const FITTED = { B738: 'cfm567', B38M: 'leap1b', B39M: 'leap1b', B3XM: 'leap1b', B779: 'ge9x', B748: 'genx2b', B789: { b787: 'trent1000', boeing: 'genx1b' }, A320: { airasia: 'cfm565', airbus: 'pw1100' }, A321: { airasia: 'leap1a', airbus: 'pw1100' },
+  A332: { mh: 'pw4168', airbus: 'cf680' }, A333: { mh: 'pw4168', airbus: 'cf680' }, A359: 'xwb84', A35K: 'xwb97', A388: { mh380: 'trent900', emirates: 'gp7200', airbus: 'trent900' } };
+export const engineOf = (plane, liv) => { const e = FITTED[plane]; return ENGINES[typeof e === 'string' ? e : e[liv] || e[FLEET[plane].liv[0]]]; };
 export const LIVERIES = { mh: 'Malaysia Airlines', bungaraya: 'Malaysia Airlines "Bunga Raya"', mh380: 'Malaysia Airlines', boeing: 'Boeing house colours', max: 'Boeing 737 MAX factory', b777x: 'Boeing 777X factory', b787: 'Boeing 787 Dreamliner factory', airasia: 'AirAsia', airbus: 'Airbus house colours', carbon: 'Airbus A350 carbon factory', emirates: 'Emirates' };
 export const wheelbase = s => s.L * (s.L > 70 && s.eng === 2 ? .425 : s.L < 45 ? (s.nose === 'airbus' ? .336 : .395) : .405);
