@@ -19,18 +19,20 @@ function fuseAt(s, x) { // x: metres from the nose -> half width, half height, c
   return [W, H, 0];
 }
 /* a jumbo's nose is not drooped: its tip sits level with the main deck windows, and the top line climbs straight from the tip through the windscreen to the upper deck. An Intercontinental carries that deck back to the wing, a freighter drops it just behind the cockpit */
-const humpAt = (s, x) => (s.hump ? s.hump * pow(sin(clamp((x - 1) / 8.5, 0, 1) * PI / 2), 1.3) * (1 - smooth((x - s.L * (s.cargo ? .175 : .335)) / (s.L * (s.cargo ? .115 : .125)))) : 0);
+/* top line of a jumbo's nose, read off side-on photographs: [metres from the nose, height above the body centre line]. It kinks up at the foot of the windscreen (4.7 m), and the cockpit roof domes up behind the top of the glass */
+const CROWN = [[0, .29], [1.05, 1.44], [2, 2.15], [3.25, 2.9], [4.67, 3.48], [5.78, 4.12], [6.2, 4.52], [6.75, 4.88], [7.4, 5.02], [8.2, 5.05]];
+const humpAt = (s, x) => { if (!s.hump) return 0; let i = 1; while (i < CROWN.length - 1 && CROWN[i][0] < x) i++; const A = CROWN[i - 1], B = CROWN[i], [, h, o] = fuseAt(s, x), top = lerp(A[1], B[1], clamp((x - A[0]) / (B[0] - A[0]), 0, 1)) * s.hump / 1.75; return clamp(top - o - h, 0, s.hump) * (1 - smooth((x - s.L * (s.cargo ? .175 : .335)) / (s.L * (s.cargo ? .115 : .125)))); };
 /* upper right quarter of the section at x: f (0 at the widest point, 1 on the crown) -> [half width, height above the body centre line]. Under a hump the main body is wrapped together with a narrower upper lobe, the sides leaning in between the two, and the skin above the main deck is shared out evenly so the paint is not pulled */
 function upperAt(s, x) {
   const [w, h, o] = fuseAt(s, x), hu = humpAt(s, x); if (hu < 1e-3) return f => [w * cos(f * PI / 2), o + h * sin(f * PI / 2)];
   const r = min(w, h) * (1 - .37 * pow(hu / s.hump, .8)), us = (h - r) / (h - r + hu), N = 48, n0 = 12, T = [];
   for (let i = 0, a = 0; i <= N; i++) { const q = i / N * PI / 2, up = sin(q), g = smooth((up - us) / .5 + .5), X = lerp(w, r, g) * cos(q), Y = lerp(h * up, h + hu - r + r * up, g); if (i) a += Math.hypot(X - T[i - 1][0], Y - T[i - 1][1]); T.push([X, Y, a]); }
   const mix = (i, k) => [lerp(T[i][0], T[i + 1][0], k), o + lerp(T[i][1], T[i + 1][1], k)];
-  return f => { if (f * N < n0) { const i = Math.floor(f * N); return mix(i, f * N - i); } const a = lerp(T[n0][2], T[N][2], (f * N - n0) / (N - n0)); let i = n0; while (i < N - 1 && T[i + 1][2] < a) i++; return mix(i, clamp((a - T[i][2]) / (T[i + 1][2] - T[i][2]), 0, 1)); };
+  return f => { if (f * N < n0) { const i = Math.floor(f * N); return mix(i, f * N - i); } const a = lerp(T[n0][2], T[N][2], (f * N - n0) / (N - n0)); let i = n0; while (i < N - 1 && T[i + 1][2] < a) i++; return mix(i, clamp((a - T[i][2]) / (T[i + 1][2] - T[i][2] || 1), 0, 1)); };
 }
 const rowAt = (s, x, y) => { const U = upperAt(s, x); let a = 0, b = 1; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (U(m)[1] < y) a = m; else b = m; } return a; }; /* how far up the quarter (0..1) the skin reaches height y */
 function buildFuselage(s, yc, z0) {
-  const NR = 40, xs = []; for (let i = 0; i <= 22; i++) xs.push(s.fw * 1.6 * pow(i / 22, 1.8)); const mid = 14, a = s.fw * 1.6, tl = s.fw * 3.3, b = s.L - tl; for (let i = 1; i <= mid; i++) xs.push(lerp(a, b, i / mid)); for (let i = 1; i <= 20; i++) xs.push(b + tl * i / 20);
+  const NR = 40, xs = []; const nn = s.hump ? 44 : 22; for (let i = 0; i <= nn; i++) xs.push(s.fw * 1.6 * pow(i / nn, 1.8)); const mid = 14, a = s.fw * 1.6, tl = s.fw * 3.3, b = s.L - tl; for (let i = 1; i <= mid; i++) xs.push(lerp(a, b, i / mid)); for (let i = 1; i <= 20; i++) xs.push(b + tl * i / 20);
   const P = [], U = [], I = [];
   xs.forEach((x, i) => { const [w, h, o] = fuseAt(s, x), up = upperAt(s, x); for (let j = 0; j <= NR; j++) { const th = j / NR * 2 * PI; if (cos(th) < -1e-9) { const [X, Y] = up(1 - abs(th - PI) / (PI / 2)); P.push(th < PI ? X : -X, yc + Y, z0 + x); } else P.push(w * sin(th), yc + o - h * cos(th), z0 + x); U.push(x / s.L, 1 - j / NR); } });
   for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < NR; j++) { const q = i * (NR + 1) + j; I.push(q, q + NR + 1, q + 1, q + 1, q + NR + 1, q + NR + 2); }
@@ -117,8 +119,10 @@ function cockpit({ g, s }) {
     dream: [[[1.2, 2], [2.05, 2], [2.35, 36], [1.5, 50]], [[1.55, 52], [2.42, 38], [3.15, 56], [2.35, 69]]],
     mask: [[[1.15, 2], [1.98, 2], [2.12, 28], [1.35, 40]], [[1.38, 42], [2.17, 30], [2.6, 45], [1.78, 57]], [[1.82, 58.5], [2.66, 46.5], [3.1, 56], [2.45, 70]]],
     a380: [[[1.35, 3], [1.95, 3], [2.05, 26], [1.45, 38]], [[1.48, 40], [2.1, 28], [2.42, 40], [1.75, 55]], [[1.79, 56.5], [2.47, 41.5], [2.78, 48], [2.3, 62]]],
-    jumbo: [[[4.85, 3], [6.0, 3], [6.15, 14], [4.95, 18]], [[5.0, 20], [6.2, 16], [6.8, 27], [5.7, 39]], [[5.76, 40.5], [6.86, 28.5], [7.45, 35], [6.95, 47]]],
-  }[k];
+    jumbo: 0,
+  }[k] || (() => { /* a jumbo's glass is a level band, sill 3.54 m and top 4.1 m above the body centre line, from the nose top line round to the side: one big pane each side of the centre post, then two side panes */
+    const H = (x, y) => [x, 90 * (1 - rowAt(s, x, y))], C = x => [x, 2];
+    return [[C(4.72), C(5.74), H(5.98, 4.1), H(5.5, 3.54), H(5.25, 3.54), H(5.0, 3.54)], [H(5.57, 3.54), H(6.06, 4.1), H(6.28, 4.1), H(6.07, 3.54)], [H(6.14, 3.54), H(6.35, 4.1), H(6.68, 4.1), H(6.68, 3.52)]]; })();
   const sc = k === 'jumbo' ? 1 : k === 'a380' ? f * .72 : s.L > 50 ? f * .84 : f, draw = (P, pad) => { for (const m of [u, ur]) { g.beginPath(); P.forEach(([x, a], i) => { const q = m(x * sc, a); i ? g.lineTo(...q) : g.moveTo(...q); }); g.closePath(); g.fill(); if (pad) { g.lineWidth = pad; g.stroke(); } } };
   if (k === 'mask') { g.fillStyle = g.strokeStyle = '#0c0e12'; g.lineJoin = 'round'; for (const P of sets) draw(P, 14); } else { g.strokeStyle = 'rgba(70,78,88,.8)'; g.fillStyle = '#111820'; for (const P of sets) draw(P, 4); }
   g.fillStyle = '#0f1a26'; for (const P of sets) draw(P, 0);
@@ -301,7 +305,7 @@ export function buildAircraft(s, livKey, { low = false } = {}) {
   if (low) for (const q of spoilers) root.remove(q);
   const qx = new THREE.Quaternion(), st = { flap: 0, sp: 0, gear: 1, rev: 0 };
   root.userData = {
-    spec: s, eye: new THREE.Vector3(-s.fw * .14, yc + (s.hump ? 3.75 : s.fh * (s.nose === 'a380' ? .1 : .23)), z0 + (s.hump ? 5.9 : s.fw * .72)), tail: L0, z0, yc, halfSpan: s.span / 2, tailTop: s.H, tipY: tp.y, tipZ: tp.z, engines: ends, wingEye: new THREE.Vector3(-s.fw * .5 - .35, yc + s.fh * .14, zLE + W.root * 1.12),
+    spec: s, eye: new THREE.Vector3(-s.fw * .14, yc + (s.hump ? 3.85 : s.fh * (s.nose === 'a380' ? .1 : .23)), z0 + (s.hump ? 6.3 : s.fw * .72)), tail: L0, z0, yc, halfSpan: s.span / 2, tailTop: s.H, tipY: tp.y, tipZ: tp.z, engines: ends, wingEye: new THREE.Vector3(-s.fw * .5 - .35, yc + s.fh * .14, zLE + W.root * 1.12),
     strike: Math.atan2(yc - s.fh * .42, L0 * .82), M,
     animate(dt, a) {
       for (const f of fans) f.rotation.z += dt * (4 + a.n1 * 60);
