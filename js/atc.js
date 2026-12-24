@@ -9,7 +9,7 @@ export class Radio {
   constructor(click, on, show) { Object.assign(this, { click, on, show }); this.run = 0; this.busy = false; this.wait = []; }
   stop() { this.run++; this.busy = false; this.wait = []; globalThis.speechSynthesis?.cancel(); }
   /** Like say(), but waits its turn if a call is still being spoken (autopilot plays the calls one after another). */
-  queue(lines, station) { if (this.busy) this.wait.push([lines, station]); else this.say(lines, station); }
+  queue(lines, station, done) { if (this.busy) this.wait.push([lines, station, done]); else this.say(lines, station, done); }
   /** lines: [['me' | 'atc', text], ...] said one after another; station is the controller's name; done() runs after the last one. */
   say(lines, station, done) { const id = ++this.run, S = globalThis.speechSynthesis, next = i => { if (id !== this.run) return; if (i >= lines.length) { this.busy = false; done?.(); if (!this.busy && this.wait.length) this.say(...this.wait.shift()); return; } const [who, text] = lines[i]; let over = false; const end = () => { if (over) return; over = true; setTimeout(() => next(i + 1), who === 'me' ? 900 + Math.random() * 1800 : 600); };
       this.show(`${who === 'me' ? 'You' : station}: ${text}`); if (this.on()) this.click(); setTimeout(end, 1200 + text.length * 65); // the timer also covers browsers with no speech, or speech that never reports its end
