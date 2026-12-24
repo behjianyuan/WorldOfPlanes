@@ -18,7 +18,7 @@ function fuseAt(s, x) { // x: metres from the nose -> half width, half height, c
   if (x > s.L - tl) { const t = clamp((x - (s.L - tl)) / tl, 0, 1), k = 1 - pow(t, 1.75) * .955; return [W * (1 - pow(t, 1.6) * .965), H * k, H * .74 * pow(t, 1.65)]; }
   return [W, H, 0];
 }
-const humpAt = (s, x) => (s.hump ? s.hump * smooth((x - 1.2) / (s.L * .085)) * (1 - smooth((x - s.L * .3) / (s.L * .16))) : 0);
+const humpAt = (s, x) => (s.hump ? s.hump * smooth((x - 1.2) / (s.L * .085)) * (1 - smooth((x - s.L * (s.cargo ? .2 : .3)) / (s.L * (s.cargo ? .11 : .16)))) : 0); /* a freighter keeps the short classic hump */
 function buildFuselage(s, yc, z0) {
   const NR = 40, xs = []; for (let i = 0; i <= 22; i++) xs.push(s.fw * 1.6 * pow(i / 22, 1.8)); const mid = 14, a = s.fw * 1.6, tl = s.fw * 3.3, b = s.L - tl; for (let i = 1; i <= mid; i++) xs.push(lerp(a, b, i / mid)); for (let i = 1; i <= 20; i++) xs.push(b + tl * i / 20);
   const P = [], U = [], I = [];
@@ -79,14 +79,15 @@ function fuseTexture(s, key, low) {
   // panel lines, doors, windows
   g.strokeStyle = 'rgba(40,50,60,.10)'; g.lineWidth = 1; for (let x = s.fw * 1.4; x < s.L - s.fw; x += s.L > 50 ? 5.2 : 3.4) { g.beginPath(); g.moveTo(x * px, 0); g.lineTo(x * px, CH); g.stroke(); }
   const decks = s.nose === 'a380' ? [-.55, 2.35] : s.hump ? [.1, 3.55] : [s.fh * .1], x0 = s.fw * 1.5, x1 = s.L - s.fw * 2.35;
-  const doors = s.hump ? [.1, .21, .4, .59, .8] : s.L > 50 ? [.095, .27, .56, .79] : s.L > 43 ? [.115, .33, .62, .84] : [.125, .855];
-  side(({ g }) => {
-    decks.forEach((dy, k) => {
+  const doors = s.cargo ? [.1] : s.hump ? [.1, .21, .4, .59, .8] : s.L > 50 ? [.095, .27, .56, .79] : s.L > 43 ? [.115, .33, .62, .84] : [.125, .855];
+  side(({ g, left }) => {
+    if (!s.cargo) decks.forEach((dy, k) => {
       const xa = k ? x0 + 1.5 : x0, xb = k ? (s.hump ? s.L * .37 : x1 - 3) : x1; g.fillStyle = '#1b2430';
       for (let x = xa; x < xb; x += .533) { if (doors.some(d => abs(d * s.L - x) < .85)) continue; g.beginPath(); g.roundRect(x - .12, dy - .18, .24, .36, .1); g.fill(); }
     });
     g.strokeStyle = L.dark ? 'rgba(220,225,230,.7)' : 'rgba(60,70,85,.75)'; g.lineWidth = .045;
     doors.forEach(d => { const x = d * s.L; g.beginPath(); g.roundRect(x - .5, decks[0] - 1.05, 1.0, 1.9, .18); g.stroke(); g.fillStyle = '#1b2430'; g.fillRect(x - .09, decks[0] + .1, .18, .3); if (decks[1] && !s.hump && d > .1 && d < .8) { g.beginPath(); g.roundRect(x - .5, decks[1] - 1.0, 1.0, 1.85, .18); g.stroke(); } });
+    if (s.cargo) { g.lineWidth = .07; if (left) { g.beginPath(); g.roundRect(s.L * .63, -.9, 3.4, 3.1, .15); g.stroke(); } g.beginPath(); g.moveTo(5.6, -s.fh * .6); g.lineTo(5.6, 2.3); g.stroke(); g.lineWidth = .045; } /* side cargo door on the left, and the seam of the nose door */
     if (s.L < 50) for (const ex of [.44, .465]) { g.beginPath(); g.roundRect(ex * s.L - .27, decks[0] - .5, .54, .95, .1); g.stroke(); }
     g.strokeStyle = 'rgba(60,70,85,.35)'; for (const c of [.24, .7]) { g.strokeRect(c * s.L, -s.fh * .42, s.L > 50 ? 2.7 : 1.4, s.L > 50 ? 1.7 : 1.1); }
   });
@@ -196,7 +197,7 @@ export const LIV = {
     fuse(e) { const { s } = e, L = s.L, f = s.fh, w = s.fw, G = '#0a5c40', d = s.hump ? .1 : f * .1; e.all('#f6f7f5'); e.belly('#cdd1d5', -f * .4);
       e.side(({ g, text, left }) => { /* one band on the window line, dropping under the cockpit windows to wrap the nose */
         g.fillStyle = G; g.beginPath(); g.moveTo(0, d - f * .16); g.bezierCurveTo(w * .55, d - f * .02, w * .95, d - f * .01, w * 1.5, d + f * .12); g.lineTo(L, d + f * .12); g.lineTo(L, d - f * .12); g.lineTo(w * 1.5, d - f * .12); g.bezierCurveTo(w * .95, d - f * .2, w * .5, d - f * .34, 0, d - f * .56); g.fill();
-        const h = f * .25; pair(text, left, L * .16, d + f * .2, h, h * 1.1, ['CATHAY', '900 ' + SANS, '#d0202e'], ['PACIFIC', '900 ' + SANS, '#d0202e']);
+        const h = f * .25; pair(text, left, L * (s.cargo ? .32 : .16), d + f * .2, h, h * 1.1, ['CATHAY', '900 ' + SANS, '#d0202e'], ['PACIFIC', '900 ' + SANS, '#d0202e']);
         const n = (c, k) => { for (let a = 0; a < (k ? 12 : 1); a++) text('80', L * .7 + cos(a * PI / 6) * k, d - f * .26 + sin(a * PI / 6) * k, f * .56, '500 ' + SANS, c); }; n(G, f * .045); n('#f6f7f5', 0); }); },
     nac(g) { g.fillStyle = '#0a5c40'; for (const x of [70, 1024 - 190]) g.fillRect(x, 0, 120, 512); },
     tail(g) { g.fillStyle = '#0a5c40'; g.fillRect(0, 0, 512, 512); g.fillStyle = '#f6f7f5'; for (const y of [150, 290]) g.fillRect(0, y, 512, 66); } },
