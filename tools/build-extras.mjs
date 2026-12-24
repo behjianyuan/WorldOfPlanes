@@ -22,9 +22,12 @@ for (const e of els) { const t = e.tags || {}, c = CLS[t.highway]; if (c === und
 for (let go = true; go;) { go = false; const at = new Map(); for (const w of ways) if (w.c < 3 && !w.dead) for (const k of [key(w.P[0]), key(w.P.at(-1))]) at.set(k, (at.get(k) || []).concat(w));
   for (const w of ways) { if (w.c > 2 || w.dead) continue; const k = key(w.P.at(-1)), n = (at.get(k) || []).filter(q => q !== w && !q.dead && q.c === w.c && q.one === w.one && q.w === w.w); if (n.length !== 1 || (at.get(k) || []).length > 2 || len(w.P) > 9000) continue; const q = n[0], fwd = key(q.P[0]) === k; if (!fwd && w.one) continue; w.P = w.P.concat((fwd ? q.P : [...q.P].reverse()).slice(1)); q.dead = true; go = true; } }
 const roads = ways.filter(w => !w.dead).map(w => [w.c, w.w, w.one ? 1 : 0, ...flat(simplify(w.P, w.c < 3 ? 1.2 : 2.5))]);
-const rail = els.filter(e => e.tags?.railway && e.geometry && !e.tags.tunnel).map(e => flat(simplify(e.geometry.map(pr), 1.5)));
+// people mover: monorail ways joined end to end; each point is x, z, level (-1 in a tunnel, 1 on a viaduct, 0 on the ground)
+const apm = []; { const W = els.filter(e => e.tags?.railway === 'monorail' && e.geometry).map(e => e.geometry.map(p => [...pr(p), e.tags.tunnel ? -1 : e.tags.bridge ? 1 : 0]));
+  while (W.length) { let c = W.shift(); for (let go = true; go;) { go = false; for (let i = 0; i < W.length; i++) { const q = W[i]; if (key(q[0]) === key(c.at(-1))) c = c.concat(q.slice(1)); else if (key(q.at(-1)) === key(c.at(-1))) c = c.concat([...q].reverse().slice(1)); else if (key(q.at(-1)) === key(c[0])) c = q.concat(c.slice(1)); else if (key(q[0]) === key(c[0])) c = [...q].reverse().concat(c.slice(1)); else continue; W.splice(i, 1); go = true; break; } } if (len(c) > 400) apm.push(c.flatMap(p => [Math.round(p[0]), Math.round(p[1]), p[2]])); } }
+const rail = els.filter(e => e.tags?.railway && e.tags.railway !== 'monorail' && e.geometry && !e.tags.tunnel).map(e => flat(simplify(e.geometry.map(pr), 1.5)));
 const P = f => els.filter(e => f(e.tags || {})), polys = (f, tol, min) => P(f).flatMap(e => poly(e, tol, min)).map(flat);
-const out = { roads, rail,
+const out = { roads, rail, apm,
   park: polys(t => t.amenity === 'parking' && !/multi|underground|roof/.test(t.parking || '') && !t.building, 2, 250),
   palm: polys(t => t.landuse === 'orchard' || t.landuse === 'plantation', 6, 4000), wood: polys(t => t.landuse === 'forest' || t.natural === 'wood' || t.natural === 'scrub', 5, 1500),
   tanks: P(t => t.man_made === 'storage_tank').filter(e => e.geometry).map(e => { const Q = e.geometry.map(pr), x = Q.reduce((s, p) => s + p[0], 0) / Q.length, z = Q.reduce((s, p) => s + p[1], 0) / Q.length; return [Math.round(x), Math.round(z), Math.round(Math.max(3, ...Q.map(p => hyp(p[0] - x, p[1] - z)))), Math.round(num(e.tags.height) || 14)]; }),
