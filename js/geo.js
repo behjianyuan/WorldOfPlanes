@@ -41,6 +41,10 @@ export const PORTS = {
   MFM: { icao: 'VMMC', name: 'Macau International Airport', city: 'Macau', lat: 22.1496, lon: 113.5915, elev: 20 },
   SZX: { icao: 'ZGSZ', name: "Shenzhen Bao'an International Airport", city: 'Shenzhen', lat: 22.6393, lon: 113.8107, elev: 13 },
   CAN: { icao: 'ZGGG', name: 'Guangzhou Baiyun International Airport', city: 'Guangzhou', lat: 23.3924, lon: 113.2988, elev: 50 },
+  TPE: { icao: 'RCTP', name: 'Taiwan Taoyuan International Airport', city: 'Taipei', lat: 25.0777, lon: 121.2328, elev: 106 },
+  OKA: { icao: 'ROAH', name: 'Naha Airport', city: 'Okinawa', lat: 26.1958, lon: 127.6459, elev: 12 },
+  SHA: { icao: 'ZSSS', name: 'Shanghai Hongqiao International Airport', city: 'Shanghai Hongqiao', lat: 31.1979, lon: 121.3363, elev: 10 },
+  PVG: { icao: 'ZSPD', name: 'Shanghai Pudong International Airport', city: 'Shanghai', lat: 31.1443, lon: 121.8083, elev: 13 },
 };
 for (const [k, p] of Object.entries(PORTS)) Object.assign(p, { id: k, x: toX(p.lon), z: toZ(p.lat), y: p.elev * FT });
 
