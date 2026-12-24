@@ -45,6 +45,10 @@ export const PORTS = {
   OKA: { icao: 'ROAH', name: 'Naha Airport', city: 'Okinawa', lat: 26.1958, lon: 127.6459, elev: 12 },
   SHA: { icao: 'ZSSS', name: 'Shanghai Hongqiao International Airport', city: 'Shanghai Hongqiao', lat: 31.1979, lon: 121.3363, elev: 10 },
   PVG: { icao: 'ZSPD', name: 'Shanghai Pudong International Airport', city: 'Shanghai', lat: 31.1443, lon: 121.8083, elev: 13 },
+  ICN: { icao: 'RKSI', name: 'Incheon International Airport', city: 'Seoul', lat: 37.4602, lon: 126.4407, elev: 23 },
+  PUS: { icao: 'RKPK', name: 'Gimhae International Airport', city: 'Busan', lat: 35.1795, lon: 128.9382, elev: 6 },
+  FUK: { icao: 'RJFF', name: 'Fukuoka Airport', city: 'Fukuoka', lat: 33.5859, lon: 130.4507, elev: 32 },
+  KIX: { icao: 'RJBB', name: 'Kansai International Airport', city: 'Osaka', lat: 34.4320, lon: 135.2304, elev: 17 },
 };
 for (const [k, p] of Object.entries(PORTS)) Object.assign(p, { id: k, x: toX(p.lon), z: toZ(p.lat), y: p.elev * FT });
 
