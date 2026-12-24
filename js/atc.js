@@ -3,7 +3,7 @@ const DIG = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eig
 /** Radio wording: "runway 14L" is said "runway one four left", flight "372" is said "three seven two". */
 export const spoken = t => t.replace(/runway (\d)(\d)([LRC]?)/gi, (_, a, b, s) => `runway ${DIG[a]} ${DIG[b]}${SIDE[s]}`).replace(/\b\d{3}\b/g, n => [...n].map(d => DIG[d]).join(' '));
 /** Radio call sign by livery. AirAsia's real call sign is "Red Cap". */
-export const CALLSIGN = { mh: 'Malaysian', bungaraya: 'Malaysian', mh380: 'Malaysian', airasia: 'Red Cap', emirates: 'Emirates', cathay80: 'Cathay', boeing: 'Boeing', max: 'Boeing', b777x: 'Boeing', b787: 'Boeing', airbus: 'Airbus', carbon: 'Airbus' };
+export const CALLSIGN = { mh: 'Malaysian', bungaraya: 'Malaysian', mh380: 'Malaysian', airasia: 'Red Cap', emirates: 'Emirates', cathay80: 'Cathay', cathayart: 'Cathay', boeing: 'Boeing', max: 'Boeing', b777x: 'Boeing', b787: 'Boeing', airbus: 'Airbus', carbon: 'Airbus' };
 export class Radio {
   /** click(): plays the key-up click. on(): false when sound is muted. show(text): puts up the caption. */
   constructor(click, on, show) { Object.assign(this, { click, on, show }); this.run = 0; this.busy = false; this.wait = []; }

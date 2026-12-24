@@ -124,6 +124,8 @@ function flag(g, x, y, h) { const w = h * 1.9, st = h / 14; for (let i = 0; i < 
 const SANS = '$px "Segoe UI", "Helvetica Neue", Arial, sans-serif';
 const titles = (e, str, x, y, h, col, font = '700 ' + SANS, w) => e.side(({ text }) => text(str, x, y, h, font, col, w));
 const NAVY = '#15275e', RED = '#c8102e';
+// Cathay-style brush stroke, about 2 units tall: thin tip at the top, sharp point toward +x, tail sweeping down to the other side
+const brushwing = (g, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(-.45, -1.05); g.bezierCurveTo(-.05, -.8, .5, -.4, 1, .05); g.bezierCurveTo(.45, .12, -.05, .4, -.5, .8); g.bezierCurveTo(.1, .4, .2, -.35, -.45, -1.05); g.fill(); };
 // two styled words side by side, in reading order on both sides of the aircraft; returns the total width
 const pair = (t, left, x, y, h, gap, a, b) => { const wa = t(a[0], x, y, h, a[1], 'transparent'), wb = t(b[0], x, y, h, b[1], 'transparent'); t(a[0], left ? x : x + wb + gap, y, h, a[1], a[2]); t(b[0], left ? x + wa + gap : x, y, h, b[1], b[2]); return wa + wb + gap; };
 export const LIV = {
@@ -201,6 +203,19 @@ export const LIV = {
         const n = (c, k) => { for (let a = 0; a < (k ? 12 : 1); a++) text('80', L * .7 + cos(a * PI / 6) * k, d - f * .26 + sin(a * PI / 6) * k, f * .56, '500 ' + SANS, c); }; n(G, f * .045); n('#f6f7f5', 0); }); },
     nac(g) { g.fillStyle = '#0a5c40'; for (const x of [70, 1024 - 190]) g.fillRect(x, 0, 120, 512); },
     tail(g) { g.fillStyle = '#0a5c40'; g.fillRect(0, 0, 512, 512); g.fillStyle = '#f6f7f5'; for (const y of [150, 290]) g.fillRect(0, y, 512, 66); } },
+  cathayart: { eng: '#f5f6f7', tip: '#f1f3f4', belly: '#dfe3e6', /* Cathay Pacific 777-300ER B-KQU, 80th anniversary: an impression of the ink-brush artwork, not a copy */
+    fuse(e) { const { s } = e, L = s.L, f = s.fh, T = '#006564', NV = '#16205c', BL = '#2444b0', PU = '#6a3a94', MG = '#b8306e', OR = '#e8602a', AM = '#f2a53a', YE = '#f1d444', PE = '#f2c7a2', G1 = '#2e8b4e', G2 = '#62b04c', G3 = '#1c6238', OL = '#7d8a2e'; e.all('#f8f9f9'); e.belly('#e4e7e9', -f * .52);
+      // zones along the body: from, to (share of length), ridge height (share of body height), colours
+      const Z = [[.19, .25, -.02, [PU, OL, NV, OR, G1]], [.25, .33, .04, [NV, BL, PE, MG, OL]], [.33, .42, .06, [BL, OR, AM, NV, MG]], [.42, .52, .1, [NV, G1, BL, OR, PU]], [.52, .66, .46, [YE, G2, AM, G1, PE, BL]], [.66, .74, -.06, [BL, NV, PE, PU]], [.74, .82, -.08, [NV, MG, OR, PE, BL, PU]], [.81, .94, 1.5, [G1, G2, G3, AM, G2, OL]]];
+      e.side(({ g, text }) => { let n = 1946; const R = () => ((n = n * 16807 % 2147483647) - 1) / 2147483646, pick = a => a[Math.floor(R() * a.length)]; /* fixed seed: the same painting every time, on both sides */
+        const dab = (x, y, rx, ry, rot, c, a) => { g.save(); g.translate(x, y); g.rotate(rot); g.globalAlpha = a; g.fillStyle = c; const P = Array.from({ length: 14 }, (_, i) => { const t = i / 14 * 2 * PI, k = .6 + .6 * R(); return [cos(t) * rx * k, sin(t) * ry * k]; }); g.beginPath(); g.moveTo((P[13][0] + P[0][0]) / 2, (P[13][1] + P[0][1]) / 2); P.forEach((p, i) => { const q = P[(i + 1) % 14]; g.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); }); g.fill(); g.restore(); };
+        for (const [a, b, top, C] of Z) { const tall = top > 1, lo = -f * .66, N = Math.round((b - a) * (tall ? 1300 : 700)); for (let i = 0; i < N; i++) { const u = R(), x = L * lerp(a, b, tall ? .5 + (u - .5) * (.55 + .45 * R()) : u), pk = .45 + .55 * abs(sin(x * 1.37 + a * 40)), y = lerp(lo, top * f * (top > 0 ? pk : 2 - pk), tall ? R() : pow(R(), 1.4)), big = R() < .3; dab(x, y, (big ? 1.3 : .5) + R() * 1.2, (big ? .8 : .28) + R() * .6, (R() - .25) * 1.5, pick(C), .5 + R() * .45); } }
+        for (let i = 0; i < 90; i++) { const z = pick(Z); g.globalAlpha = .8; g.fillStyle = pick(z[3]); g.beginPath(); g.arc(L * lerp(z[0] - .01, z[1] + .01, R()), lerp(-f * .6, min(z[2], .5) * f + .9, R()), .05 + R() * .13, 0, 7); g.fill(); } g.globalAlpha = 1;
+        dab(L * .873, -f * .16, L * .034, f * .21, .05, NV, .96); text('westK', L * .848, -f * .25, f * .19, '800 ' + SANS, '#fff'); text('B-KQU', L * .848, f * .0, f * .06, '700 ' + SANS, '#fff');
+        text('80', L * .685, -f * .22, f * .8, '700 ' + SANS, T, L * .11);
+        g.save(); g.translate(5.6, -.25); g.scale(-1.15, -1.15); brushwing(g, T); g.restore();
+        text('CATHAY PACIFIC', L * .2, f * .25, f * .27, '500 $px Georgia, "Times New Roman", serif', T); }); },
+    tail(g) { g.fillStyle = '#006564'; g.fillRect(0, 0, 512, 512); g.translate(280, 265); g.scale(170, 170); brushwing(g, '#fff'); } },
 };
 
 // ---------- assembly ----------
