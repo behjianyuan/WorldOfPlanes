@@ -19,6 +19,8 @@
   <div id="p-plane" class="pane"><div id="planes" class="list" role="listbox" aria-label="Aircraft"></div><div id="spec"></div></div>
   <div id="p-go" class="pane"><form id="flight" onsubmit="return false">
     <label>Fly to <select id="dest"></select></label>
+    <label>Take off from runway <select id="rdep"></select></label>
+    <label id="rarr-l">Land on runway <select id="rarr"></select></label>
     <label>Take-off weight <output id="wout"></output><input id="weight" type="range" min="0" max="100" value="45"></label>
     <label>Time of day <select id="tod"></select></label>
     <label class="chk"><input id="inv" type="checkbox"> Push up to climb (reversed controls)</label>
@@ -32,12 +34,12 @@
   <canvas id="pfd" aria-label="Primary Flight Display"></canvas><canvas id="nd" aria-label="Navigation Display. Tap to change range."></canvas>
   <div id="top"><div class="row"><button id="b-ap" class="ap">Autopilot</button><button id="b-re" class="re">Restart <small>&minus;20 s</small></button><button id="b-view">View</button><button id="b-rate" title="Speed up time">1&times;</button><button id="b-menu" aria-label="Menu">&#9776;</button></div><div id="rates" class="row" role="group" aria-label="Time speed" hidden><button data-r="1">1&times;</button><button data-r="2">2&times;</button><button data-r="5">5&times;</button><button data-r="8">8&times;</button><button data-r="10">10&times;</button></div><div id="msg" role="status"></div></div>
   <div id="stick"><i></i></div>
-  <div id="ctx"><button id="b-ctx" class="cta" hidden></button></div>
+  <div id="ctx"><button id="b-skip" title="Jump to 10,000 ft on the way down" hidden>Skip to landing</button><button id="b-ctx" class="cta" hidden></button></div>
   <div id="keys"><button id="b-gear">Gear</button><button id="b-fu">Flap &minus;</button><button id="b-fd">Flap +</button><button id="b-sp">Spoiler</button><button id="b-rev">Reverse</button><button id="b-br">Brake</button></div>
   <div id="thr"><b>100</b><i></i><span>THR</span></div>
 </section>
 
-<dialog id="d-ap"><h2>Autopilot to</h2><div id="aplist"></div><p id="apwarn" hidden></p><div class="row"><button id="ap-off">Turn off</button><button id="ap-x">Cancel</button><button id="ap-go" class="cta">Fly there</button></div></dialog>
+<dialog id="d-ap"><h2>Autopilot to</h2><div id="aplist"></div><div class="rwy"><label id="ap-dep-l">Take off from <select id="ap-dep"></select></label><label id="ap-arr-l">Land on <select id="ap-arr"></select></label></div><p id="apwarn" hidden></p><div class="row"><button id="ap-off">Turn off</button><button id="ap-x">Cancel</button><button id="ap-go" class="cta">Fly there</button></div></dialog>
 <dialog id="d-menu"><h2>Paused</h2><p class="help"></p><div class="row"><button id="m-snd">Sound on</button><button id="m-new">New flight</button><button id="m-go" class="cta">Resume</button></div><p class="cred">Map data &copy; OpenStreetMap contributors (ODbL). Imagery: Sentinel-2 cloudless by EOX (modified Copernicus Sentinel data 2016/17), CC BY 4.0. Elevation: Terrain Tiles on AWS. Real engine recordings: Freesound, CC0. Fan-made; not affiliated with any airline or manufacturer. <a href="CREDITS.md" target="_blank">All credits</a></p></dialog>
 <dialog id="d-end"><h2 id="e-t"></h2><dl id="e-d"></dl><div class="row"><button id="e-new" class="cta">New flight</button><button id="e-x">Stay here</button></div></dialog>
 <div id="rot" hidden>Turn your phone sideways for the best view</div>

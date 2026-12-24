@@ -204,7 +204,7 @@ export function buildAircraft(s, livKey, { low = false } = {}) {
   const gearH = s.nose === 'a380' ? 1.75 : s.hump ? 1.85 : big ? 2.0 : s.nose === 'boeing' ? 1.05 : 1.45, yc = gearH + s.fh / 2;
   const std = (c, r = .35, m = .1, x = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...x });
   const M = { fuse: new THREE.MeshStandardMaterial({ map: cached(s.name + livKey + low, () => fuseTexture(s, livKey, low)), roughness: .32, metalness: .08 }), wing: std('#b9c0c8', .42, .3), tip: L.tipLogo ? new THREE.MeshStandardMaterial({ map: cached('tiplogo', tipTexture), roughness: .35 }) : std(L.tip), belly: std(L.belly), eng: std(L.eng), nac: L.nac && new THREE.MeshStandardMaterial({ map: cached('n' + livKey, () => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'); g.fillStyle = L.eng; g.fillRect(0, 0, 1024, 512); L.nac(g); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }), roughness: .32, metalness: .08 }), metal: std('#d5dae0', .18, .95), dark: std('#22262b', .6, .4), hot: std('#6d655c', .4, .8), tyre: std('#15171a', .9, 0), strut: std('#c8ccd1', .35, .7), tail: new THREE.MeshStandardMaterial({ map: cached('t' + livKey, () => tailTexture(livKey)), roughness: .32, metalness: .08 }), fan: new THREE.MeshStandardMaterial({ map: fanTexture(), roughness: .4, metalness: .6 }) };
-  const bags = {}; const put = (m, g) => (bags[m] ||= []).push(g.index ? g.toNonIndexed() : g);
+  const bags = {}, sleeve = {}; const put = (m, g, B = bags) => (B[m] ||= []).push(g.index ? g.toNonIndexed() : g);
   put('fuse', outward(buildFuselage(s, yc, z0)));
   // wing + belly fairing
   const yw = s.nose === 'a380' ? yc - s.fh * .27 : yc - s.fh * .33, zLE = -(s.S * 2 / s.span) * (big ? 1.52 : 1.6) * .66 - (big ? s.fw * .1 : .1), W = wingSections(s, yw, zLE);
@@ -224,10 +224,12 @@ export function buildAircraft(s, livKey, { low = false } = {}) {
   const ex = [s.e.y, s.e.y2].filter(Boolean), ends = [];
   for (const y of ex) for (const sg of [1, -1]) {
     const w = W.at(y), R = D / 2, l = s.e.l, ez = w.z - l * .5, ey = max(w.y - R * (s.e.flat ? .98 : 1.22), R * (s.e.flat ? .93 : 1) + .48), X = y * sg;
-    const pl = (g, m) => { if (s.e.flat) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, p.getY(i) * .88); g.computeVertexNormals(); } g.translate(X, ey, ez); put(m, g); };
+    const rv = !low && !(s.nose === 'a380' && y === s.e.y2) ? sleeve : bags; /* A380: only the inner engines reverse */ const pl = (g, m, B) => { if (s.e.flat) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, p.getY(i) * .88); g.computeVertexNormals(); } g.translate(X, ey, ez); put(m, g, B); };
     pl(lathe([[R * .8, .28], [R * .86, .06], [R * .93, 0], [R * .99, .07], [R * 1.02, .3]].map(([a, b]) => [a, b])), 'metal');
-    pl(lathe([[R * 1.02, .3], [R * 1.1, l * .25], [R * 1.1, l * .45], [R * 1.0, l * .72], [R * .86, l * .82]]), L.nac ? 'nac' : 'eng');
-    if (s.e.chev) { const N = 18, P = [], I = []; for (let i = 0; i < N; i++) { const a = i / N * 2 * PI, b = (i + 1) / N * 2 * PI, m = (a + b) / 2, r = R * .86; P.push(cos(a) * r, sin(a) * r, l * .82, cos(b) * r, sin(b) * r, l * .82, cos(m) * r * .97, sin(m) * r * .97, l * .82 + R * .22); const k = i * 3; I.push(k, k + 1, k + 2, k, k + 2, k + 1); } pl(geo(P, I), 'eng'); }
+    const cowl = (p, v0) => { const g = lathe(p), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, v0 + u.getY(i) / 2); return g; }, cm = L.nac ? 'nac' : 'eng';
+    pl(cowl([[R * 1.02, .3], [R * 1.1, l * .25], [R * 1.1, l * .45]], 0), cm); pl(cowl([[R * 1.1, l * .45], [R * 1.0, l * .72], [R * .86, l * .82]], .5), cm, rv);
+    if (rv === sleeve) { pl(lathe([[R * .9, l * .45], [R * 1.1, l * .45]]), 'dark', sleeve); pl(lathe(Array.from({ length: 13 }, (_, i) => [R * (i % 2 ? .97 : .88), l * (.44 + i * .019)])), 'hot'); } // reverser: this cowl slides aft and uncovers the cascade vanes
+    if (s.e.chev) { const N = 18, P = [], I = []; for (let i = 0; i < N; i++) { const a = i / N * 2 * PI, b = (i + 1) / N * 2 * PI, m = (a + b) / 2, r = R * .86; P.push(cos(a) * r, sin(a) * r, l * .82, cos(b) * r, sin(b) * r, l * .82, cos(m) * r * .97, sin(m) * r * .97, l * .82 + R * .22); const k = i * 3; I.push(k, k + 1, k + 2, k, k + 2, k + 1); } pl(geo(P, I), 'eng', rv); }
     pl(lathe([[R * .8, l * .26], [R * .8, .28]]), 'dark'); pl(lathe([[R * .84, l * .8], [R * .62, l * .55]]), 'dark');
     pl(lathe([[R * .62, l * .6], [R * .6, l * .85], [R * .42, l * 1.05]]), 'hot'); pl(lathe([[R * .36, l * .9], [R * .3, l * 1.08], [.02, l * 1.3]], 16), 'hot');
     const fan = new THREE.Mesh(new THREE.CircleGeometry(R * .81, 28), M.fan); fan.rotation.y = PI; const fg = new THREE.Group(); fg.position.set(X, ey, ez + l * .2); fg.add(fan); root.add(fg); fans.push(fan); ends.push([X, ey, ez + l]);
@@ -236,7 +238,7 @@ export function buildAircraft(s, livKey, { low = false } = {}) {
   // flaps (slide aft + droop), spoilers, flap-track fairings
   const flaps = [], spoilers = [], pan = (ya, yb, cf, back, m) => { const A = W.at(ya), B = W.at(yb), out = []; for (const sg of [1, -1]) { const ca = A.c * cf, cb = B.c * cf, za = A.z + A.c * back, zb = B.z + B.c * back; const g0 = loft([{ x: 0, y: 0, z: 0, c: ca, t: .12 }, { x: yb - ya, y: B.y - A.y, z: zb - za, c: cb, t: .12 }]); const g = sg > 0 ? g0 : mirrorX(g0); const me = new THREE.Mesh(g, m); const grp = new THREE.Group(); grp.position.set(sg * ya, A.y, za); grp.add(me); grp.userData = { c: ca, y: A.y, z: za, ax: new THREE.Vector3(sg * (yb - ya), B.y - A.y, zb - za).normalize().multiplyScalar(sg) }; root.add(grp); out.push(grp); } return out; };
   flaps.push(...pan(s.fw * .52, W.kinkY * .97, .2, .775, M.wing), ...pan(W.kinkY * 1.03, W.h * .7, .24, .735, M.wing));
-  spoilers.push(...pan(W.kinkY * 1.06, W.h * .66, .12, .62, M.wing)); for (const q of spoilers) { q.children[0].scale.y = .25; q.userData.up = true; }
+  spoilers.push(...pan(s.fw * .62, W.kinkY * .94, .1, .66, M.wing), ...pan(W.kinkY * 1.06, W.h * .66, .12, .62, M.wing)); for (const q of spoilers) { q.children[0].scale.y = .25; q.userData.up = true; }
   for (const t of big ? [.2, .34, .5, .66] : [.3, .48, .64]) { const w = W.at(W.h * t); for (const sg of [1, -1]) { const g = new THREE.SphereGeometry(1, 10, 8); g.scale(.2 * (big ? 1.5 : 1), .24 * (big ? 1.6 : 1), w.c * .26 + (big ? .8 : .4)); g.translate(sg * w.x, w.y - w.c * .055, w.z + w.c * .86); put('wing', g); } }
   // landing gear
   const gears = [], wheels = [], wheel = (r, w) => { const g = new THREE.CylinderGeometry(r, r, w, 20); g.rotateZ(PI / 2); return g; }, hubG = (r, w) => { const g = new THREE.CylinderGeometry(r * .5, r * .5, w * 1.04, 12); g.rotateZ(PI / 2); return g; };
@@ -253,21 +255,23 @@ export function buildAircraft(s, livKey, { low = false } = {}) {
   const tp = W.sec.at(-1);
   if (!low) { lights.nav = [glow('#ff2020', -tp.x, tp.y, tp.z, 1.4), glow('#20ff40', tp.x, tp.y, tp.z, 1.4), glow('#ffffff', 0, yc + s.fh * .4, L0, 1.2)]; lights.strobe = [glow('#ffffff', -tp.x, tp.y, tp.z + .8, 7), glow('#ffffff', tp.x, tp.y, tp.z + .8, 7)]; lights.beacon = [glow('#ff2010', 0, yc + s.fh * .53, zLE + 4, 3.6), glow('#ff2010', 0, gearH - .15, zLE + 4, 3.6)]; lights.land = [glow('#fff6dd', s.fw * .7, yw + .1, W.at(s.fw * .7).z - .1, 3.2), glow('#fff6dd', -s.fw * .7, yw + .1, W.at(s.fw * .7).z - .1, 3.2)]; }
   for (const [k, l] of Object.entries(bags)) { const m = new THREE.Mesh(mergeGeometries(l), M[k]); m.castShadow = true; m.receiveShadow = !low; root.add(m); }
+  const slv = new THREE.Group(); root.add(slv); for (const [k, l] of Object.entries(sleeve)) slv.add(new THREE.Mesh(mergeGeometries(l), M[k]));
   root.traverse(o => { if (o.isMesh) o.castShadow = true; });
   if (low) for (const q of spoilers) root.remove(q);
-  const qx = new THREE.Quaternion(), st = { flap: 0, sp: 0, gear: 1 };
+  const qx = new THREE.Quaternion(), st = { flap: 0, sp: 0, gear: 1, rev: 0 };
   root.userData = {
     spec: s, eye: new THREE.Vector3(-s.fw * .14, yc + (s.hump ? s.fh * .32 + s.hump : s.fh * (s.nose === 'a380' ? .1 : .23)), z0 + s.fw * .72), tail: L0, z0, yc, halfSpan: s.span / 2, tailTop: s.H, tipY: tp.y, tipZ: tp.z, engines: ends, wingEye: new THREE.Vector3(-s.fw * .5 - .35, yc + s.fh * .14, zLE + W.root * 1.12),
     strike: Math.atan2(yc - s.fh * .42, L0 * .82), M,
     animate(dt, a) {
       for (const f of fans) f.rotation.z += dt * (4 + a.n1 * 60);
       st.flap += clamp(a.flap - st.flap, -dt * .08, dt * .08); st.sp += clamp(a.spoiler - st.sp, -dt * 1.6, dt * 1.6); st.gear += clamp(a.gear - st.gear, -dt * .16, dt * .16);
-      for (const f of flaps) { const u = f.userData; f.quaternion.setFromAxisAngle(u.ax, -st.flap * .62); f.position.z = u.z + u.c * .62 * min(1, st.flap * 2.2); f.position.y = u.y - u.c * .22 * st.flap; f.visible = st.flap > .01; }
-      for (const f of spoilers) { f.visible = st.sp > .02; f.quaternion.setFromAxisAngle(f.userData.ax, st.sp * .85); f.position.y = f.userData.y + .06 * f.userData.c; }
+      st.rev += clamp((a.rev || 0) - st.rev, -dt * .5, dt * .5); slv.position.z = st.rev * s.e.l * .2;
+      for (const f of flaps) { const u = f.userData; f.quaternion.setFromAxisAngle(u.ax, st.flap * .62); f.position.z = u.z + u.c * .62 * min(1, st.flap * 2.2); f.position.y = u.y - u.c * .22 * st.flap; f.visible = st.flap > .01; }
+      for (const f of spoilers) { f.visible = st.sp > .02; f.quaternion.setFromAxisAngle(f.userData.ax, -st.sp * .85); f.position.y = f.userData.y + .06 * f.userData.c; }
       for (const g of gears) { const k = smooth(st.gear); g.visible = k > .02; if (g.userData.side) g.rotation.z = -g.userData.side * (1 - k) * 1.45; else g.rotation.x = -(1 - k) * 1.5; g.scale.setScalar(.35 + .65 * k); }
       noseLeg.rotation.y = -(a.steer || 0) * .9;
       if (lights.strobe) { const t = a.time % 1.3; const on = a.lights; lights.strobe.forEach(q => (q.visible = on && (t < .05 || (t > .14 && t < .19)))); lights.beacon.forEach(q => (q.visible = a.n1 > .05 && (a.time % 1.05) < .12)); lights.land.forEach(q => (q.visible = a.land)); }
-    }, gearNow: () => st.gear, flapNow: () => st.flap, set(a) { st.flap = a.flap; st.gear = a.gear; st.sp = a.spoiler; } };
+    }, gearNow: () => st.gear, flapNow: () => st.flap, set(a) { st.flap = a.flap; st.gear = a.gear; st.sp = a.spoiler; st.rev = a.rev || 0; } };
   root.userData.animate(0, { n1: 0, flap: 0, spoiler: 0, gear: 1, time: 0, lights: false, land: false });
   return root;
 }

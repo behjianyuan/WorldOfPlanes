@@ -8,7 +8,9 @@ A flight simulator of Malaysia that runs in the browser, on phones (landscape) a
 - Runways, taxiways, aprons, stands and buildings come from OpenStreetMap. Terrain and imagery are real too.
 - Fourteen airliners, with the Primary Flight Display and Navigation Display always on screen.
 - **Take off** does the whole flight for you, from rotation to landing. To fly it yourself, raise the thrust with THR and pull the stick back at rotation speed instead.
-- The **1×** button speeds time up to 2×, 5×, 8× or 10×.
+- The **1×** button speeds time up to 2×, 5×, 8× or 10×, all the way to the gate.
+- Choose the runway, and which end of it, for take-off and landing, or leave both on automatic.
+- **Skip to landing** jumps to 10,000 ft on the way down to your destination.
 - **Autopilot** flies you to any airport, from the gate or in mid-air, and warns you when the runway is too short for your plane.
 - **Restart** takes you back 20 seconds at any time. Nothing ever crashes: landmarks, hills and buildings act like walls, and running off into the sea ends with a splash.
 

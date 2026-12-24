@@ -26,7 +26,7 @@ export class Flight {
   get clReq() { return this.mass * G0 / Math.max(1, .5 * atmos(this.y).r * this.V ** 2 * this.s.S); }
   get stallV() { return Math.sqrt(2 * this.mass * G0 / (atmos(this.y).r * this.s.S * FLAPS[this.flap].max)); }
   step(dt) {
-    this.t += dt; const c = this.ctl, tgt = this.engOn ? .05 + .95 * (this.rev && this.mode === 'ground' ? .75 : this.thr ** 1.15) : 0;
+    this.t += dt; const c = this.ctl, tgt = this.engOn ? .05 + .95 * (this.rev && this.mode === 'ground' ? .75 * this.rev : this.thr ** 1.15) : 0;
     this.n1 += clamp((tgt - this.n1) / 1.6, -.22, .2) * dt; this.gearPos += clamp(this.gear - this.gearPos, -dt * .16, dt * .16); this.fuel = Math.max(0, this.fuel - this.thrustAt(this.n1) * 1.65e-5 * dt); this.mass -= this.fuel > 0 ? this.thrustAt(this.n1) * 1.65e-5 * dt : 0; if (this.fuel <= 0) this.engOn = 0;
     this.env.surface(this.x, this.z, this.g); this.ra = this.y - this.g.h;
     if (this.mode === 'ground') this.stepGround(dt, c); else if (this.mode === 'air') this.stepAir(dt, c); else this.stepLoose(dt);
@@ -36,7 +36,7 @@ export class Flight {
     const s = this.s, q = .5 * atmos(this.y).r * this.V * Math.abs(this.V), F = FLAPS[this.flap], cl = CL0 + F.cl + CLA * this.th - this.spoiler * .75, L = Math.max(0, q * s.S * cl), W = this.mass * G0, D = Math.abs(this.dragAt(cl)), load = Math.max(0, W - L);
     let T = this.thrustAt(this.n1) * (this.rev ? -.38 : 1); const pv = this.env.paved ? this.env.paved(this.x, this.z) : 1; this.rough = pv ? 0 : clamp(Math.abs(this.V) / 25, 0, 1);
     const vtd = (this.vref - 5) * KT, amax = vtd * vtd / (2 * Math.max(500, (landingRun(s, this.mass) - 720) * 1.11)); // brakes sized so the real-world landing distance is what you get
-    const bk = Math.max(this.brake, c.brake, this.park ? 1 : 0), fr = (pv ? .013 : .07) * load + bk * Math.max(0, this.mass * amax * (pv ? 1 : .6) - (this.V > 3 ? D - Math.min(0, T) + (pv ? .013 : .07) * load : 0));
+    const bk = Math.max(this.brake, c.brake, this.park ? 1 : 0), roll = (pv ? .013 : .07) * load, base = this.V > 3 ? D - Math.min(0, T) + roll : 0, bmax = Math.max(0, this.mass * amax * (pv ? 1 : .6) - base), fr = roll + Math.max(bk * bmax, clamp(this.mass * (c.decel || 0) - base, 0, bmax)); // c.decel: autobrake, tops up drag and reverse thrust to the wanted deceleration
     let F0 = T - Math.sign(this.V) * D; if (Math.abs(this.V) < .25 && Math.abs(F0) < fr) this.V = 0; else { const v0 = this.V; this.V += (F0 - (Math.sign(this.V) || Math.sign(F0)) * fr) / this.mass * dt; if (v0 && Math.sign(v0) !== Math.sign(this.V) && Math.abs(F0) < fr) this.V = 0; }
     const v = Math.abs(this.V), dMax = Math.min(72 * D2R, Math.atan(this.wb * 1.7 / Math.max(1, v * v))); const want = clamp(c.steer ?? (c.x + c.yaw), -1, 1) * (c.steer != null ? 1 : Math.min(dMax, 58 * D2R) / dMax) * dMax; this.steer += clamp(want - this.steer, -dt * .7, dt * .7);
     this.psi = wrap(this.psi + this.V * Math.tan(this.steer) / this.wb * dt); this.chi = this.psi; this.ph += -this.ph * Math.min(1, dt * 3);

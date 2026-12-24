@@ -50,6 +50,21 @@ export class Autopilot {
     const g3 = this.phase === 'CRUISE' ? 0 : D < 9.4 * NM ? -T3 : D > 12.5 * NM ? -.0485 : 0; this.gamT = clamp(g3 + (altT - f.y) * (f.ra < 300 ? .09 : .05) / V, this.phase === 'CRUISE' ? -.03 : -.088, this.phase === 'CRUISE' ? .06 : .03); if (under > f.y - 60 && D > 8 * NM) this.gamT = Math.max(this.gamT, .04);
     this.setThr(Dr + W * Math.sin(this.gamT) + f.mass * clamp(dv * .09, -1.2, 1.0)); this.spd(kt > vT + 9 && f.ra > 250 ? 1 : kt < vT + 3 ? 0 : f.spoiler);
   }
+  /** Point on the route where the descent passes 10,000 ft (or cruise height, if lower): D metres to go, on leg i. */
+  skipPoint() {
+    const h = Math.min(10000 * FT, this.crz), D = 12.5 * NM + Math.max(0, h - this.P.y - 15 - 9.4 * NM * T3) / .0485; let left = D, i = this.pts.length - 1;
+    for (; ; i--) { const a = i ? this.pts[i - 1] : this.from, b = this.pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (left <= l || !i) { const t = Math.min(1, left / l); return { D, i, h, x: lerp(b[0], a[0], t), z: lerp(b[1], a[1], t), hdg: hdgTo(...a, ...b) }; } left -= l; }
+  }
+  skip() {
+    const f = this.f, p = this.skipPoint(); Object.assign(f, { mode: 'air', x: p.x, z: p.z, y: p.h, V: tas(250 * KT, p.h), gam: -.0485, chi: p.hdg, psi: p.hdg, ph: 0, sx: 0, al: .03, th: -.02, vy: 0, n1: .1, thr: 0, flap: 0, gear: 0, gearPos: 0, spoiler: 0, rev: 0, brake: 0, park: 0, engOn: 1, air: 100, td: null });
+    this.i = p.i; this.phase = 'DESCENT'; this.engage();
+  }
+  /** Landing roll: spoilers up, reversers open and spool up, autobrake eases in, idle reverse below 70 kt, stowed by 35 kt. Brakes harder only when the runway is short. Returns runway left (m). */
+  rollout() {
+    const f = this.f, since = f.t - (f.td?.t ?? 0), rem = this.E.lda + this.locDev().along, need = (f.V ** 2 - 81) / (2 * Math.max(1, rem - 250));
+    f.thr = 0; f.spoiler = 1; f.rev = since < 1 ? 0 : f.V > 36 ? 1 : f.V > 18 || f.n1 > .2 ? .1 : 0;
+    f.ctl.decel = need > 1.3 ? need : 1.3 * clamp((since - 1.5) / 3, 0, 1); return rem;
+  }
   spd(v) { if (this.f.mode === 'air') this.f.spoiler = v; }
   goAround() { this.phase = 'GA'; this.f.thr = 1; this.f.ev('goaround'); this.gamT = .1; this.bankT = 0; }
 }
