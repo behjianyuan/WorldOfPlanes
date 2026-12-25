@@ -2,7 +2,7 @@
 // (the frame latitude), so the game re-scales x around whichever airports are nearest the plane: see setFrame and main.js reframe().
 export const LAT0 = 4, LON0 = 109, KY = 110574; export let KX = 111320 * Math.cos(LAT0 * Math.PI / 180), FRAME = LAT0;
 /** Frame latitude for a place. Malaysia, Singapore and Phuket share 4N, as their files were built; further north each half degree has its own. */
-export const frameLat = lat => (lat < 8.5 ? LAT0 : Math.round(lat * 2) / 2);
+export const frameLat = lat => (Math.abs(lat) < 8.5 ? LAT0 : Math.round(lat * 2) / 2);
 /** Switches the frame latitude. Returns the factor every world x grows by (z never changes). */
 export function setFrame(lat) { const k = 111320 * Math.cos(lat * Math.PI / 180), r = k / KX; KX = k; FRAME = lat; for (const p of Object.values(PORTS)) p.x = toX(p.lon); return r; }
 /** The map is flat, so the world is cut open along one line of longitude. LONC is the middle of the map: the cut sits 180 degrees away from it, far from the flight. */
@@ -53,7 +53,16 @@ export const PORTS = {
   KIX: { icao: 'RJBB', name: 'Kansai International Airport', city: 'Osaka', lat: 34.4320, lon: 135.2304, elev: 17 },
   NRT: { icao: 'RJAA', name: 'Narita International Airport', city: 'Tokyo Narita', lat: 35.7647, lon: 140.3863, elev: 135 },
   HND: { icao: 'RJTT', name: 'Tokyo Haneda Airport', city: 'Tokyo Haneda', lat: 35.5494, lon: 139.7798, elev: 21 },
-  PEK: { icao: 'ZBAA', name: 'Beijing Capital International Airport', city: 'Beijing', lat: 40.0801, lon: 116.5846, elev: 116 },
+  PEK: { icao: 'ZBAA', name: 'Beijing Capital International Airport', city: 'Beijing Capital', lat: 40.0801, lon: 116.5846, elev: 116 },
+  PKX: { icao: 'ZBAD', name: 'Beijing Daxing International Airport', city: 'Beijing Daxing', lat: 39.5098, lon: 116.4105, elev: 98 },
+  SYD: { icao: 'YSSY', name: 'Sydney Kingsford Smith Airport', city: 'Sydney', lat: -33.9461, lon: 151.1772, elev: 21 },
+  MEL: { icao: 'YMML', name: 'Melbourne Airport', city: 'Melbourne', lat: -37.6733, lon: 144.8433, elev: 434 },
+  ADL: { icao: 'YPAD', name: 'Adelaide Airport', city: 'Adelaide', lat: -34.945, lon: 138.5306, elev: 20 },
+  PER: { icao: 'YPPH', name: 'Perth Airport', city: 'Perth', lat: -31.9403, lon: 115.9669, elev: 67 },
+  OOL: { icao: 'YBCG', name: 'Gold Coast Airport', city: 'Gold Coast', lat: -28.1644, lon: 153.5047, elev: 21 },
+  BNE: { icao: 'YBBN', name: 'Brisbane Airport', city: 'Brisbane', lat: -27.3842, lon: 153.1175, elev: 13 },
+  AKL: { icao: 'NZAA', name: 'Auckland Airport', city: 'Auckland', lat: -37.0081, lon: 174.7917, elev: 23 },
+  CHC: { icao: 'NZCH', name: 'Christchurch Airport', city: 'Christchurch', lat: -43.4894, lon: 172.5322, elev: 123 },
   CTS: { icao: 'RJCC', name: 'New Chitose Airport', city: 'Sapporo', lat: 42.7752, lon: 141.6923, elev: 82 },
   GUM: { icao: 'PGUM', name: 'Antonio B. Won Pat International Airport', city: 'Guam', lat: 13.4834, lon: 144.7960, elev: 298 },
   DOH: { icao: 'OTHH', name: 'Hamad International Airport', city: 'Doha', lat: 25.2731, lon: 51.622, elev: 13 },
