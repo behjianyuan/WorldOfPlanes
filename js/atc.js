@@ -1,7 +1,8 @@
 // Radio calls between the pilot and air traffic control: spoken with the browser's own speech voices, and shown as captions.
 const DIG = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'niner'], SIDE = { L: ' left', R: ' right', C: ' centre', '': '' };
 /** Radio wording: "runway 14L" is said "runway one four left", flight "372" is said "three seven two". */
-export const spoken = t => t.replace(/runway (\d)(\d)([LRC]?)/gi, (_, a, b, s) => `runway ${DIG[a]} ${DIG[b]}${SIDE[s]}`).replace(/\b\d{3}\b/g, n => [...n].map(d => DIG[d]).join(' '));
+const ABC = 'Alfa Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey X-ray Yankee Zulu'.split(' ');
+export const spoken = t => t.replace(/ via ([A-Z0-9, ]+)/g, (_, v) => ' via ' + v.replace(/[A-Z]/g, c => ABC[c.charCodeAt(0) - 65] + ' ').replace(/\d/g, d => DIG[d] + ' ')).replace(/runway (\d)(\d)([LRC]?)/gi, (_, a, b, s) => `runway ${DIG[a]} ${DIG[b]}${SIDE[s]}`).replace(/\b\d{3}\b/g, n => [...n].map(d => DIG[d]).join(' '));
 /** Radio call sign by livery. AirAsia's real call sign is "Red Cap". */
 export const CALLSIGN = { mh: 'Malaysian', bungaraya: 'Malaysian', mh380: 'Malaysian', airasia: 'Red Cap', emirates: 'Emirates', cathay80: 'Cathay', cathayart: 'Cathay', boeing: 'Boeing', max: 'Boeing', b777x: 'Boeing', b787: 'Boeing', airbus: 'Airbus', carbon: 'Airbus' };
 export class Radio {

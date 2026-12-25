@@ -1,7 +1,7 @@
 import { hdgTo, wrap, segNear, clamp } from './geo.js';
 /** Taxi routing over the airport's real taxiway centre lines. */
 export class TaxiNet {
-  constructor(P) { this.P = P; const N = (this.N = P.nodes); this.adj = N.map(() => []); for (const e of P.edges) { const l = Math.hypot(N[e.a][0] - N[e.b][0], N[e.a][1] - N[e.b][1]), h = hdgTo(...N[e.a], ...N[e.b]); this.adj[e.a].push({ to: e.b, l, t: e.t, h }); this.adj[e.b].push({ to: e.a, l, t: e.t, h: wrap(h + Math.PI) }); } }
+  constructor(P) { this.P = P; const N = (this.N = P.nodes); this.adj = N.map(() => []); for (const e of P.edges) { const l = Math.hypot(N[e.a][0] - N[e.b][0], N[e.a][1] - N[e.b][1]), h = hdgTo(...N[e.a], ...N[e.b]); this.adj[e.a].push({ to: e.b, l, t: e.t, h, n: e.n }); this.adj[e.b].push({ to: e.a, l, t: e.t, h: wrap(h + Math.PI), n: e.n }); } }
   /** goal(node) returns extra cost or null. h0: heading the aircraft must roughly leave with. */
   route(from, goal, h0 = null) { const D = new Map(), prev = new Map(), H = []; const push = (c, k, n, h) => { H.push([c, k, n, h]); let i = H.length - 1; while (i) { const p = (i - 1) >> 1; if (H[p][0] <= H[i][0]) break; [H[p], H[i]] = [H[i], H[p]]; i = p; } }, pop = () => { const r = H[0], e = H.pop(); if (H.length) { H[0] = e; let i = 0; for (;;) { let c = i * 2 + 1; if (c >= H.length) break; if (c + 1 < H.length && H[c + 1][0] < H[c][0]) c++; if (H[i][0] <= H[c][0]) break; [H[c], H[i]] = [H[i], H[c]]; i = c; } } return r; };
     push(0, 's' + from, from, h0); D.set('s' + from, 0); let best = null, it = 0;
