@@ -4,7 +4,7 @@ import { toLon, toLat, toX, toZ, surface, clamp } from './geo.js';
 const IMG = (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/${z}/${y}/${x}.jpg`;
 const ELV = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 const lonT = (x, z) => x / 2 ** z * 360 - 180, latT = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI;
-const tx = (lon, z) => (lon + 180) / 360 * 2 ** z, ty = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 2 ** z; };
+const tx = (lon, z) => (((lon + 180) % 360 + 360) % 360) / 360 * 2 ** z, /* a longitude past 180 wraps round */ ty = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 2 ** z; };
 const SEG = 32, EMAX = 12;
 
 let blankTex; const blank = () => (blankTex ||= (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })());
@@ -57,7 +57,7 @@ float wa=smoothstep(.35,.65,vW); vec3 im=texture2D(map,vMapUv).rgb; wa=max(wa,(1
       const key = z + '/' + x + '/' + y, T = this.tiles.get(key), x0 = toX(lonT(x, z)), x1 = toX(lonT(x + 1, z)), z0 = toZ(latT(y, z)), z1 = toZ(latT(y + 1, z)), dx = Math.max(x0 - cam.x, 0, cam.x - x1), dz = Math.max(z0 - cam.z, 0, cam.z - z1), dy = Math.max(0, cam.y - (T?.hi ?? 0)), d = Math.hypot(dx, dy, dz), s = x1 - x0; if (T) T.used = this.frame; else want.push([d / s + (z > 11 ? 0 : -5 + z * .1), z, x, y]);
       const split = z < this.maxZ && d < s * this.K; if (split) { const ch = [[x * 2, y * 2], [x * 2 + 1, y * 2], [x * 2, y * 2 + 1], [x * 2 + 1, y * 2 + 1]]; const ok = ch.every(([a, b]) => { const c = this.tiles.get((z + 1) + '/' + a + '/' + b); return c?.state === 2; }); if (ok || T?.state !== 2) { let any = true; for (const c of ch) any = visit(z + 1, ...c) && any; if (any) return true; } else { for (const [a, b] of ch) { const k = (z + 1) + '/' + a + '/' + b, c = this.tiles.get(k); if (c) c.used = this.frame; else want.push([d / s, z + 1, a, b]); } } }
       if (T?.state === 2) { show.add(T); return true; } return false; };
-    { const z = 6, lo = toLon(cam.x), la = clamp(toLat(cam.z), -70, 70); for (let x = Math.floor(tx(lo - 11, z)); x <= Math.floor(tx(lo + 11, z)); x++) for (let y = Math.floor(ty(la + 9, z)); y <= Math.floor(ty(la - 9, z)); y++) visit(z, x, y); } // the ground within about 1,000 km
+    { const z = 6, lo = toLon(cam.x), la = clamp(toLat(cam.z), -70, 70); const n = 2 ** z; for (let x = Math.floor((lo - 11 + 180) / 360 * n); x <= Math.floor((lo + 11 + 180) / 360 * n); x++) for (let y = Math.floor(ty(la + 9, z)); y <= Math.floor(ty(la - 9, z)); y++) visit(z, ((x % n) + n) % n, y); } // the ground within about 1,000 km
     want.sort((a, b) => a[0] - b[0]); this.pending = want.length + this.jobs; for (const [p, z, x, y] of want) { if (this.jobs >= this.maxJobs) break; if (!this.tiles.has(z + '/' + x + '/' + y)) this.build(z, x, y, -p); }
     for (const [k, T] of this.tiles) { if (T.mesh) { T.mesh.visible = show.has(T); T.mesh.position.set(T.cx - origin.x, 0, T.cz - origin.z); } if (T.state === 2 && this.frame - T.used > 240) { this.group.remove(T.mesh); T.mesh.geometry.dispose(); T.mesh.material.dispose(); this.drop(T.tx); this.tiles.delete(k); } }
   }

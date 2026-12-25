@@ -57,7 +57,7 @@ for (const [iata, A] of Object.entries({ ...AIRPORTS, ...NEXT })) {
   const names = [''], nameId = n => { let i = names.indexOf(n || ''); if (i < 0) i = names.push(n) - 1; return i; };
   const dfW = ['MKZ', 'IPH', 'AOR'].includes(iata) ? 18 : 23;
   const addWay = (P, type, w, ref) => { for (let i = 1; i < P.length; i++) { const a = nid(P[i - 1]), b = nid(P[i]); if (a !== b) edges.push([a, b, type, w, nameId(ref)]); } };
-  for (const e of of('taxiway')) if (e.geometry && e.type === 'way') addWay(e.geometry.map(pr), 0, Math.min(40, num(e.tags.width) || dfW), e.tags.ref);
+  for (const e of [...of('taxiway'), ...of('taxilane')]) if (e.geometry && e.type === 'way') addWay(e.geometry.map(pr), 0, Math.min(40, num(e.tags.width) || dfW), e.tags.ref);
   const parkW = of('parking_position').filter(e => e.type === 'way' && e.geometry).map(e => ({ P: e.geometry.map(pr), t: e.tags }));
   for (const p of parkW) addWay(p.P, 1, 0, '');
   for (const e of of('runway')) if (e.geometry && e.tags.ref && rw[e.tags.ref]) addWay(e.geometry.map(pr), 2, 0, '');
@@ -103,6 +103,7 @@ for (const [iata, A] of Object.entries({ ...AIRPORTS, ...NEXT })) {
     const n = nid(s.p); s.node = n; const j = hit ? splitNear(s.p[0] + bx * hit, s.p[1] + bz * hit, 3, e => e[2] === 0) : splitNear(...s.p, 700, e => e[2] === 0); if (j >= 0 && j !== n) edges.push([n, j, 1, 0, 0]); }
   // bridge tiny gaps between taxi network components (mapping glitches)
   const comp = () => { const c = nodes.map((_, i) => i), f = i => { while (c[i] !== i) i = c[i] = c[c[i]]; return i; }; for (const e of edges) c[f(e[0])] = f(e[1]); return nodes.map((_, i) => f(i)); };
+  { /* a stand drawn with its own short line that touches no taxiway (Toronto): join the line's far end to the nearest taxiway */ const c0 = comp(), has0 = new Set(edges.filter(e => e[2] === 0).map(e => c0[e[0]])); for (const s of stands) { if (has0.has(c0[s.node])) continue; let q = s.node, far = 0; nodes.forEach((p, i) => { if (c0[i] !== c0[s.node]) return; const d = hyp(p[0] - s.p[0], p[1] - s.p[1]); if (d > far) { far = d; q = i; } }); const j = splitNear(...nodes[q], 700, e => e[2] === 0); if (j >= 0 && j !== q) edges.push([q, j, 1, 0, 0]); } }
   for (let it = 0; it < 80; it++) { const c = comp(), cnt = {}; c.forEach(v => (cnt[v] = (cnt[v] || 0) + 1)); const main = +Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0]; let best = null; nodes.forEach((p, i) => { if (c[i] === main) return; for (const e of edges) { if (c[e[0]] !== main || e[2] === 1) continue; const s = segNear(nodes[e[0]], nodes[e[1]], ...p); if (s.d < 120 && (!best || s.d < best.d)) best = { d: s.d, i, x: s.px, z: s.pz, e }; } }); if (!best) break; const j = splitNear(best.x, best.z, 1, e => e === best.e); if (j < 0) break; edges.push([best.i, j, 0, dfW, 0]); }
   for (const s of stands) { s.c = Math.min(99, ...stands.filter(o => o !== s).map(o => hyp(o.p[0] - s.p[0], o.p[1] - s.p[1])), Math.max(30, tdist(s.p) + 25)); s.t = tdist(s.p) < 60 ? 1 : 0; }
   const holds = of('holding_position').filter(e => e.type === 'node' && /runway|ILS/i.test(e.tags['holding_position:type'] || 'runway')).map(pr);

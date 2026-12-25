@@ -1,6 +1,7 @@
 // Headless full-flight check: node tests/fly.mjs KUL PEN B738 [more triples...]. Optional env: DEP=14L ARR=22 (runway ends), SKIP=1 (jump to 10,000 ft)
 import fs from 'node:fs';
-import { loadPort, surface, KT, FT, NM, D2R } from '../js/geo.js';
+import { loadPort, surface, KT, FT, NM, D2R, PORTS, setCentre } from '../js/geo.js';
+{ const [a, b] = [PORTS[process.argv[2]], PORTS[process.argv[3]]]; if (a && b) setCentre(Math.round(a.lon + ((b.lon - a.lon + 540) % 360 - 180) / 2)); } // as main.js centre(): the short way round
 import { FLEET } from '../js/fleet.js';
 import { Flight } from '../js/sim.js';
 import { Autopilot, pickRunway, pickDeparture, lightLoad, estimate, landingCheck } from '../js/autopilot.js';

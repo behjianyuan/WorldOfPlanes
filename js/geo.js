@@ -5,7 +5,9 @@ export const LAT0 = 4, LON0 = 109, KY = 110574; export let KX = 111320 * Math.co
 export const frameLat = lat => (lat < 8.5 ? LAT0 : Math.round(lat * 2) / 2);
 /** Switches the frame latitude. Returns the factor every world x grows by (z never changes). */
 export function setFrame(lat) { const k = 111320 * Math.cos(lat * Math.PI / 180), r = k / KX; KX = k; FRAME = lat; for (const p of Object.values(PORTS)) p.x = toX(p.lon); return r; }
-export const toX = lon => (lon - LON0) * KX, toZ = lat => -(lat - LAT0) * KY, toLon = x => LON0 + x / KX, toLat = z => LAT0 - z / KY;
+/** The map is flat, so the world is cut open along one line of longitude. LONC is the middle of the map: the cut sits 180 degrees away from it, far from the flight. */
+export let LONC = LON0; export function setCentre(lon) { LONC = lon; for (const p of Object.values(PORTS)) p.x = toX(p.lon); }
+export const toX = lon => ((((lon - LONC) % 360) + 540) % 360 - 180 + LONC - LON0) * KX, toZ = lat => -(lat - LAT0) * KY, toLon = x => LON0 + x / KX, toLat = z => LAT0 - z / KY;
 export const FT = .3048, KT = .514444, NM = 1852, G0 = 9.80665, D2R = Math.PI / 180;
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, sstep = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? a + Math.PI : a - Math.PI; };
@@ -53,6 +55,18 @@ export const PORTS = {
   HND: { icao: 'RJTT', name: 'Tokyo Haneda Airport', city: 'Tokyo Haneda', lat: 35.5494, lon: 139.7798, elev: 21 },
   PEK: { icao: 'ZBAA', name: 'Beijing Capital International Airport', city: 'Beijing', lat: 40.0801, lon: 116.5846, elev: 116 },
   CTS: { icao: 'RJCC', name: 'New Chitose Airport', city: 'Sapporo', lat: 42.7752, lon: 141.6923, elev: 82 },
+  GUM: { icao: 'PGUM', name: 'Antonio B. Won Pat International Airport', city: 'Guam', lat: 13.4834, lon: 144.7960, elev: 298 },
+  DOH: { icao: 'OTHH', name: 'Hamad International Airport', city: 'Doha', lat: 25.2731, lon: 51.622, elev: 13 },
+  DXB: { icao: 'OMDB', name: 'Dubai International Airport', city: 'Dubai', lat: 25.2532, lon: 55.3657, elev: 62 },
+  LHR: { icao: 'EGLL', name: 'London Heathrow Airport', city: 'London', lat: 51.47, lon: -0.4543, elev: 83 },
+  CDG: { icao: 'LFPG', name: 'Paris Charles de Gaulle Airport', city: 'Paris', lat: 49.0097, lon: 2.5479, elev: 392 },
+  AMS: { icao: 'EHAM', name: 'Amsterdam Airport Schiphol', city: 'Amsterdam', lat: 52.3086, lon: 4.7639, elev: -11 },
+  BRU: { icao: 'EBBR', name: 'Brussels Airport', city: 'Brussels', lat: 50.9014, lon: 4.4844, elev: 184 },
+  MAN: { icao: 'EGCC', name: 'Manchester Airport', city: 'Manchester', lat: 53.3537, lon: -2.275, elev: 257 },
+  JFK: { icao: 'KJFK', name: 'John F. Kennedy International Airport', city: 'New York', lat: 40.6413, lon: -73.7781, elev: 13 },
+  LAX: { icao: 'KLAX', name: 'Los Angeles International Airport', city: 'Los Angeles', lat: 33.9416, lon: -118.4085, elev: 128 },
+  ORD: { icao: 'KORD', name: "Chicago O'Hare International Airport", city: 'Chicago', lat: 41.9742, lon: -87.9073, elev: 668 },
+  YYZ: { icao: 'CYYZ', name: 'Toronto Pearson International Airport', city: 'Toronto', lat: 43.6777, lon: -79.6248, elev: 569 },
 };
 for (const [k, p] of Object.entries(PORTS)) Object.assign(p, { id: k, x: toX(p.lon), z: toZ(p.lat), y: p.elev * FT });
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PORTS, loadPort, FRAME, frameLat, setFrame, toX, toZ, KT, FT, NM, D2R, clamp, lerp, wrap, hdgTo, segNear } from './geo.js';
+import { PORTS, loadPort, FRAME, frameLat, setFrame, LONC, setCentre, toX, toZ, KT, FT, NM, D2R, clamp, lerp, wrap, hdgTo, segNear } from './geo.js';
 import { FLEET, LIVERIES, engineOf } from './fleet.js';
 import { buildAircraft, buildParked } from './aircraft.js';
 import { Terrain } from './terrain.js';
@@ -42,7 +42,7 @@ const endOf = (P, id) => P.ends.find(E => E.id === id), SIDE = ['north', 'north-
 function rwyFill(sel, P, val, landing) { sel.replaceChildren(el('option', { value: '', textContent: 'Automatic (best runway)' }), ...[...P.ends].sort((a, b) => a.id.localeCompare(b.id)).map(E => el('option', { value: E.id, textContent: `${E.id}, from the ${SIDE[Math.round(E.h / Math.PI * 4 + 12) % 8]} end, ${Math.round(landing ? E.lda : E.len).toLocaleString()} m${!landing && P.avoidDep?.includes(E.id) ? ', hill ahead' : ''}` }))); sel.value = endOf(P, val) ? val : ''; }
 function fillRwy() { rwyFill($('rdep'), port[S.from], S.dep); $('rarr-l').hidden = !S.dest; if (S.dest) rwyFill($('rarr'), port[S.dest], S.arr, true); }
 function fillGo() { const sp = FLEET[S.plane]; $('dest').replaceChildren(el('option', { value: '', textContent: 'Free flight (choose later)' }), ...ports.filter(p => p.id !== S.from).map(p => el('option', { value: p.id, textContent: `${p.id}  ${p.city}` }))); if (S.dest === S.from) { S.dest = S.from === 'PEN' ? 'KUL' : 'PEN'; S.arr = ''; } fillRwy(); $('dest').value = S.dest; $('weight').value = S.w; $('tod').value = S.tod; $('inv').checked = S.inv; est(); }
-const distTo = (a, b) => Math.hypot(port[a].x - port[b].x, port[a].z - port[b].z) * 1.03 + 38000;
+const distTo = (a, b) => { const A = PORTS[a], B = PORTS[b], h = Math.sin((B.lat - A.lat) * D2R / 2) ** 2 + Math.cos(A.lat * D2R) * Math.cos(B.lat * D2R) * Math.sin((B.lon - A.lon) * D2R / 2) ** 2; return 2 * 6371000 * Math.asin(Math.sqrt(h)) * 1.03 + 38000; }; /* shortest way over the globe, whatever the map frame */
 function minW(sp) { const d = S.dest ? distTo(S.from, S.dest) : 9e5; const f = estimate(sp, sp.oew * 1.25, d).fuel * 1.3 + sp.mtow * .02; return [sp.oew + f + sp.pax * 30, Math.min(sp.mtow, Math.max(sp.oew + f + sp.pax * 60, sp.mtow))]; }
 const tow = () => { const [a, b] = minW(FLEET[S.plane]); return lerp(Math.min(a, b), b, S.w / 100); };
 const endWater = E => { const P = port[E.port]; for (let d = 80; d <= 1500; d += 40) { const x = E.ex + Math.sin(E.h) * d, z = E.ez - Math.cos(E.h) * d; if (P.water(x, z) > 0) return true; } return false; };
@@ -66,9 +66,11 @@ const msg = (t, hold = 6) => { $('msg').textContent = t; if (G) G.msgT = perform
 const setMode = m => { document.body.classList.toggle('menu', m === 'menu'); $('hud').hidden = m !== 'fly'; menu.on = m === 'menu'; };
 
 /** Town names and coastline for the map display, in world metres. */
-function mapLayers() { towns = Object.entries(cities).map(([k, v]) => ({ name: k.replace(/([a-z])([A-Z])/g, '$1 $2'), x: toX(v.lon), z: toZ(v.lat) })); coast = coastRaw.map(a => { const p = new Float32Array(a.length); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < a.length; i += 2) { const x = (p[i] = toX(a[i])), z = (p[i + 1] = toZ(a[i + 1])); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { p, b: [x0, z0, x1, z1] }; }); }
+function mapLayers() { towns = Object.entries(cities).map(([k, v]) => ({ name: k.replace(/([a-z])([A-Z])/g, '$1 $2'), x: toX(v.lon), z: toZ(v.lat) })); coast = []; for (const a of coastRaw) { let p = [], b = [1e9, 1e9, -1e9, -1e9]; const cut = () => { if (p.length > 2) coast.push({ p: new Float32Array(p), b }); p = []; b = [1e9, 1e9, -1e9, -1e9]; }; for (let i = 0; i < a.length; i += 2) { const x = toX(a[i]), z = toZ(a[i + 1]); if (p.length && Math.abs(x - p.at(-2)) > 5e6) cut(); /* this line crosses the map's cut: carry on as a new piece */ p.push(x, z); b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); } cut(); } }
 /** Re-scales the flat map to be true at another latitude (see geo.js). Everything keeps its place on Earth: world x grows by r about 109E, and
  *  each airport moves as one rigid piece. In flight it only runs far from every airport, so whatever was built nearby is dropped and streams in again. */
+/** Before a flight: put the middle of the flat map half-way between the two airports, so the route is the short way round and the map's cut is far away. */
+function centre(from, to) { const a = PORTS[from], b = PORTS[to], c = Math.round(a.lon + (b ? ((b.lon - a.lon + 540) % 360 - 180) / 2 : 0)); if (c === LONC) return; setCentre(c); ports.forEach((p, i) => (ports[i] = port[p.id] = loadPort(p.id, p.raw))); mapLayers(); }
 function reframe(lat) { if (lat === FRAME) return; const g = G, own = s => s && ports.find(p => p.stands.includes(s))?.id, o = g ? [own(g.stand), own(g.arr)] : [], r = setFrame(lat);
   ports.forEach((p, i) => (ports[i] = port[p.id] = loadPort(p.id, p.raw))); mapLayers(); if (!g) return;
   const f = g.f, dx = f.x * (r - 1), st = (id, s) => (id ? port[id].stands.find(q => q.n === s.n) : s); f.x += dx; g.origin.x += dx; g.terrain.rescale(r); g.world.h.clear(); g.marks.reframe();
@@ -79,7 +81,7 @@ function reframe(lat) { if (lat === FRAME) return; const g = G, own = s => s && 
 function frameCheck() { const f = G.f; if (f.mode !== 'air') return; let b = null, bd = 1e12, same = 1e12; for (const p of ports) { const d = Math.hypot(p.x - f.x, p.z - f.z); if (d < bd) { bd = d; b = p; } if (frameLat(p.lat) === FRAME) same = Math.min(same, d); } if (bd > 30000 && bd < same * .85) reframe(frameLat(b.lat)); }
 
 async function startFlight() {
-  endFlight(); reframe(frameLat(PORTS[S.from].lat)); store.set('setup', S); snd.start(); setMode('load'); $('load').hidden = false; $('lbar').style.width = '4%'; const sp = FLEET[S.plane], P = port[S.from], T = TIMES[S.tod], stand = P.stands.find(s => s.n === S.gate) || P.stands[0];
+  endFlight(); centre(S.from, S.dest); reframe(frameLat(PORTS[S.from].lat)); store.set('setup', S); snd.start(); setMode('load'); $('load').hidden = false; $('lbar').style.width = '4%'; const sp = FLEET[S.plane], P = port[S.from], T = TIMES[S.tod], stand = P.stands.find(s => s.n === S.gate) || P.stands[0];
   endFlight(); const scene = new THREE.Scene(), world = new World(), sky = new Sky(scene, S.tod, mobile), U = world.uniforms; U.uSun.value.copy(sky.dir); U.uSunCol.value.set(T.sun).multiplyScalar(T.night ? .4 : 1); U.uSky.value.set(T.hor).lerp(new THREE.Color(T.zen), .45); U.uDeep.value.set(T.deep); scene.environment = envMap(T.zen, T.hor, T.gnd); scene.environmentIntensity = T.night ? .25 : .6; R.toneMappingExposure = T.exp;
   const terrain = new Terrain(scene, ports, { mobile, uniforms: U }), f = new Flight(sp, null), ac = buildAircraft(sp, S.liv); scene.add(ac);
   const g = (G = { scene, world, sky, terrain, f, ac, P, sp, stand, apt: new Map(), city: new Map(), marks: new Landmarks(scene, world, bridges, T.night), T, origin: new THREE.Vector3(P.x, 0, P.z), phase: 'gate', auto: false, rate: 1, view: 0, orb: { a: .55, e: .2, d: 1 }, snaps: [], hist: 0, time: 0, elapsed: 0, dest: S.dest || null, depId: S.dep, arrId: S.arr, msgT: 0, taxi: null, sink: null, fx: null, paveT: 0, paved: 1, cam: new THREE.Vector3(), look: new THREE.Vector3(), nets: {}, range: 20, slow: 0, shake: 0, camInit: false });
