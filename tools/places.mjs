@@ -9,6 +9,7 @@ export const AIRPORTS = {
   HKG: { lat: 22.3080, lon: 113.9185, r: 4500 }, MFM: { lat: 22.1496, lon: 113.5915, r: 2800 }, SZX: { lat: 22.6393, lon: 113.8107, r: 4200 }, CAN: { lat: 23.3924, lon: 113.2988, r: 5000 },
   TPE: { lat: 25.0777, lon: 121.2328, r: 4200 }, OKA: { lat: 26.1958, lon: 127.6459, r: 3200 }, SHA: { lat: 31.1979, lon: 121.3363, r: 3600 }, PVG: { lat: 31.1443, lon: 121.8083, r: 5500 },
   ICN: { lat: 37.4602, lon: 126.4407, r: 5500 }, PUS: { lat: 35.1795, lon: 128.9382, r: 3400 }, FUK: { lat: 33.5859, lon: 130.4507, r: 3000 }, KIX: { lat: 34.4320, lon: 135.2304, r: 4500 },
+  NRT: { lat: 35.7647, lon: 140.3863, r: 5000 }, HND: { lat: 35.5494, lon: 139.7798, r: 5000 }, PEK: { lat: 40.0801, lon: 116.5846, r: 5500 }, CTS: { lat: 42.7752, lon: 141.6923, r: 4200 },
 };
 export const CITIES = {
   KualaLumpur: { lat: 3.150, lon: 101.705, r: 4500 }, PetalingJaya: { lat: 3.105, lon: 101.645, r: 3000 },
