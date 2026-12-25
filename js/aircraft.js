@@ -17,8 +17,29 @@ function fuse380(s, x) { const W = s.fw / 2, F = s.fh, tl = s.fw * 3.3, a = s.L 
   if (x > a) { const t = clamp((x - a) / tl, 0, 1); top = F - 1.43 * pow(t, 2.2); bot = 6.3 * pow(t, 1.45); w = W * (1 - pow(t, 1.6) * .965); }
   return [w, (top - bot) / 2, (top + bot) / 2 - F / 2]; }
 /* A380 body is an egg, not an ellipse: fuller below the main deck, narrower over the upper deck. Rings are 41 points round, starting at the keel */
-function egg380(g) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * (1 + .1 * cos(i % 41 / 40 * 2 * PI))); g.computeVertexNormals(); return g; }
+function egg380(g, e = .1) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * (1 + e * cos(i % 41 / 40 * 2 * PI))); g.computeVertexNormals(); return g; }
+/* Bodies read off three-view drawings: x metres from the nose -> [top, bottom, half width], heights above the keel line. */
+const BODY = {
+  /* Beluga: an airliner's nose and cockpit kept low, the cargo bubble climbing over them, and the bubble closing down on to the old tail cone */
+  beluga(s, x) { const F = s.fh, W = s.fw / 2, L = s.L, R = s.rise, a = .634 * L, b = .57 * L, c = .673 * L, end = 7 + (F - 10.05) * .3; let top = F, bot = 0, w = W;
+    if (x < 2.8) top = 1.1 + 1.9 * pow(1 - pow(1 - x / 2.8, 2), .55); else if (x < 2.8 + R) top = 3 + (F - 3) * pow(1 - pow(1 - (x - 2.8) / R, 2.2), .9);
+    if (x < 4) bot = 1.1 * (1 - sqrt(1 - pow(1 - x / 4, 2)));
+    if (x < 2.8 + R) w = W * pow(1 - pow(1 - x / (2.8 + R), 2), .6);
+    if (x > a) top = F - (F - end) * (1 - pow(1 - (x - a) / (L - a), 1.6)); if (x > b) bot = (end - 2) * (1 - pow(1 - (x - b) / (L - b), 1.4)); if (x > c) w = W * (1 - .96 * pow((x - c) / (L - c), 1.1));
+    return [top, bot, w]; },
+  /* Antonov freighters: blunt lifting nose with the cockpit on top, flat crown, and a keel that sweeps up to the tail */
+  antonov(s, x) { const F = s.fh, W = s.fw / 2, L = s.L, b = .65 * L, c = .72 * L; let top = F, bot = 0, w = W;
+    if (x < 8) top = 2.9 + (F - 2.9) * pow(1 - pow(1 - x / 8, 2), .6); if (x < 4.6) bot = 2.9 * (1 - sqrt(1 - pow(1 - x / 4.6, 2))); if (x < 7) w = W * pow(1 - pow(1 - x / 7, 2), .5);
+    if (x > b) { const t = (x - b) / (L - b); top = F - .7 * t * t; bot = (F - 2.3) * pow(t, 1.3); } if (x > c) w = W * (1 - .78 * pow((x - c) / (L - c), 1.3));
+    return [top, bot, w]; },
+  /* Concorde: a 12 m needle of a nose that points slightly down, a slim tube, and a long tail cone ending level with the crown */
+  concorde(s, x) { const F = s.fh, W = s.fw / 2, L = s.L, a = 43; let top = F, bot = 0, w = W;
+    if (x < 12) { const t = x / 12; top = .75 + (F - .75) * pow(t, .8); w = W * pow(t, .85); } if (x < 6) bot = .75 * pow(1 - x / 6, 2);
+    if (x > a) { const t = (x - a) / (L - a); top = F - .6 * pow(t, 1.5); bot = (F - .75) * pow(t, 1.2); w = W * (1 - .97 * pow(t, 1.3)); }
+    return [top, bot, w]; },
+};
 function fuseAt(s, x) { // x: metres from the nose -> half width, half height, centre offset
+  if (s.body) { const [top, bot, w] = BODY[s.body](s, clamp(x, 0, s.L)); return [w, (top - bot) / 2, (top + bot) / 2 - s.fh / 2]; }
   if (s.nose === 'a380') return fuse380(s, x);
   const W = s.fw / 2, H = s.fh / 2, nl = s.fw * (s.nose === 'a380' ? 1.35 : s.nose === 'airbus' ? 1.45 : 1.6), tl = s.fw * (s.L > 50 ? 3.3 : 3.1);
   if (x < nl) {
@@ -40,9 +61,11 @@ function upperAt(s, x) {
   const mix = (i, k) => [lerp(T[i][0], T[i + 1][0], k), o + lerp(T[i][1], T[i + 1][1], k)];
   return f => { if (f * N < n0) { const i = Math.floor(f * N); return mix(i, f * N - i); } const a = lerp(T[n0][2], T[N][2], (f * N - n0) / (N - n0)); let i = n0; while (i < N - 1 && T[i + 1][2] < a) i++; return mix(i, clamp((a - T[i][2]) / (T[i + 1][2] - T[i][2] || 1), 0, 1)); };
 }
+/* how far round from the side (-1 keel, 0 widest point, 1 crown) a given height above the keel sits at x: lets paint follow a level line along a body that changes size */
+const level = (s, x, h) => { const [, hh, o] = fuseAt(s, x); return Math.asin(clamp((h - s.fh / 2 - o) / hh, -1, 1)) / (PI / 2); };
 const rowAt = (s, x, y) => { const U = upperAt(s, x); let a = 0, b = 1; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (U(m)[1] < y) a = m; else b = m; } return a; }; /* how far up the quarter (0..1) the skin reaches height y */
 function buildFuselage(s, yc, z0) {
-  const NR = 40, xs = []; const nn = s.hump ? 44 : 22; for (let i = 0; i <= nn; i++) xs.push(s.fw * 1.6 * pow(i / nn, 1.8)); const mid = 14, a = s.fw * 1.6, tl = s.fw * 3.3, b = s.L - tl; for (let i = 1; i <= mid; i++) xs.push(lerp(a, b, i / mid)); for (let i = 1; i <= 20; i++) xs.push(b + tl * i / 20);
+  const NR = 40, xs = []; const nn = s.hump ? 44 : 22; for (let i = 0; i <= nn; i++) xs.push(s.fw * 1.6 * pow(i / nn, 1.8)); const mid = s.body ? 30 : 14, a = s.fw * 1.6, tl = s.fw * 3.3, b = s.L - tl; for (let i = 1; i <= mid; i++) xs.push(lerp(a, b, i / mid)); for (let i = 1; i <= 20; i++) xs.push(b + tl * i / 20);
   const P = [], U = [], I = [];
   xs.forEach((x, i) => { const [w, h, o] = fuseAt(s, x), up = upperAt(s, x); for (let j = 0; j <= NR; j++) { const th = j / NR * 2 * PI; if (cos(th) < -1e-9) { const [X, Y] = up(1 - abs(th - PI) / (PI / 2)); P.push(th < PI ? X : -X, yc + Y, z0 + x); } else P.push(w * sin(th), yc + o - h * cos(th), z0 + x); U.push(x / s.L, 1 - j / NR); } });
   for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < NR; j++) { const q = i * (NR + 1) + j; I.push(q, q + NR + 1, q + 1, q + 1, q + NR + 1, q + NR + 2); }
@@ -76,10 +99,21 @@ function belly380(s, yc, z0) { const N = 44, M = 32, P = [], I = [], yk = yc - s
   for (let i = 0; i <= N; i++) { const t = .5 - .5 * cos(PI * i / N), f = sqrt(max(0, 1 - pow(abs(2 * t - 1), 2.6))), a = (s.fw / 2 + .78) * pow(f, .55), b = 1.9 * pow(f, .5), yy = yk + lerp(.6, 1.6, smooth(t * 5)), e = lerp(1, .77, smooth(t * 3.5)), pw = v => Math.sign(v) * pow(abs(v), e); /* round where it grows out of the hull, boxier under the wing */ for (let j = 0; j <= M; j++) { const th = j / M * 2 * PI; P.push(a * pw(sin(th)), yy - b * pw(cos(th)), z0 + lerp(15.8, 47.8, t)); } }
   for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const q = i * (M + 1) + j; I.push(q, q + M + 1, q + 1, q + 1, q + M + 1, q + M + 2); }
   return outward(geo(P, I)); }
+/* wing straight from the rows in the fleet table */
+function wingTab(s, yw, zLE) { const T = s.wing, at = y => { y = abs(y); let i = 0; while (i < T.length - 2 && T[i + 1][0] < y) i++; const A = T[i], B = T[i + 1], t = clamp((y - A[0]) / (B[0] - A[0]), 0, 1), r = A.map((a, k) => lerp(a, B[k], t)); return { x: y, y: yw + r[4], z: zLE + r[1], c: r[2], t: r[3] }; }, sec = T.map(r => at(r[0]));
+  return { sec, lets: winglets(s, sec.at(-1)), at, h: s.span / 2, kinkY: s.kink, root: T[0][2], le: y => at(y).z, y1: T.at(-1)[0], Y: y => at(y).y }; }
+function winglets(s, tipSec) { const lets = [], winglet = { blended: 2.5, split: 2.4, sharklet: 2.4, a330: 1.6, a350: 1.9 }[s.tip];
+  const curve = (sgn, H, cant, R, c1, sw, n = 6) => { const r = [{ ...tipSec, a: 0 }]; let x = tipSec.x, y = tipSec.y, z = tipSec.z; const total = H / sin(cant); for (let i = 1; i <= n; i++) { const t = i / n, a = cant * min(1, t * total / R), ds = total / n; x += cos(a) * ds; y += sgn * sin(a) * ds; z += ds * tan(sw); r.push({ x, y, z, c: lerp(tipSec.c, c1, pow(t, .8)), t: .09, a: sgn * a }); } return r; };
+  if (s.tip === 'blended') lets.push(curve(1, winglet, 80 * PI / 180, .9, tipSec.c * .36, .55));
+  if (s.tip === 'sharklet') lets.push(curve(1, winglet, 78 * PI / 180, 1.0, tipSec.c * .4, .5));
+  if (s.tip === 'split') { lets.push(curve(1, winglet, 74 * PI / 180, .6, tipSec.c * .3, .62)); lets.push(curve(-1, 1.15, 52 * PI / 180, .1, tipSec.c * .22, .7, 3)); }
+  if (s.tip === 'a330') lets.push(curve(1, winglet, 62 * PI / 180, .3, tipSec.c * .42, .8, 4));
+  if (s.tip === 'a350') lets.push(curve(1, winglet, 78 * PI / 180, 2.4, tipSec.c * .2, .75, 8));
+  if (s.tip === 'fence') { const q = tipSec; for (const d of [1, -1]) lets.push([{ ...q, z: q.z + q.c * .2, c: q.c * .8, a: d * PI / 2 }, { x: q.x + .15, y: q.y + d * 1.2, z: q.z + q.c * .72, c: q.c * .3, t: .05, a: d * PI / 2 }]); }
+  return lets; }
 function wingSections(s, yw, zLE) {
-  if (s.nose === 'a380') return wing380(s, yw, zLE);
+  if (s.nose === 'a380') return wing380(s, yw, zLE); if (s.wing) return wingTab(s, yw, zLE);
   const big = s.L > 50, h = s.span / 2, sweep = (s.nose === 'a380' ? 33.5 : s.hump ? 37 : big ? (s.nose === 'airbus' ? 30 : 32.5) : 25.5) * PI / 180, dih = (big ? 6.5 : 5.5) * PI / 180;
-  const winglet = { blended: 2.5, split: 2.4, sharklet: 2.4, a330: 1.6, a350: 1.9, fence: .6, raked: 0, fold: 0 }[s.tip];
   const y1 = h - { blended: .9, split: .8, sharklet: .85, a330: .9, a350: 1.3, fence: .15, raked: 0, fold: 0 }[s.tip];
   const root = s.S * 2 / s.span * (big ? 1.52 : 1.6), kinkY = h * (big ? .36 : .34), tipc = root * (big ? .165 : .2), le = y => zLE + abs(y) * tan(sweep), Y = y => yw + abs(y) * tan(dih) + (big ? pow(y / h, 2) * h * .035 : 0);
   const teK = le(0) + root * 1.0, kc = max(root * .5, teK + kinkY * .06 - le(kinkY));
@@ -88,14 +122,7 @@ function wingSections(s, yw, zLE) {
   const at = y => { let i = 0; while (i < S.length - 2 && S[i + 1][0] < y) i++; const t = (y - S[i][0]) / (S[i + 1][0] - S[i][0]); return { x: y, y: Y(y), z: le(y), c: lerp(S[i][1], S[i + 1][1], t), t: lerp(S[i][2], S[i + 1][2], t) }; };
   const sec = S.map(([y, c, t]) => ({ x: y, y: Y(y), z: le(y), c, t }));
   if (s.tip === 'raked' || s.tip === 'fold') { const l = sec.pop(); const bz = l.z - tan(sweep) * h * .1; sec.push({ x: h * .9, y: Y(h * .9), z: bz, c: tipc * 1.35, t: .1 }, { x: h * .965, y: Y(h * .965), z: bz + h * .065 * tan(48 * PI / 180), c: tipc * .8, t: .09 }, { x: h, y: Y(h), z: bz + h * .1 * tan(54 * PI / 180), c: tipc * .22, t: .08 }); }
-  const tipSec = sec.at(-1), lets = [];
-  const curve = (sgn, H, cant, R, c1, sw, n = 6) => { const r = [{ ...tipSec, a: 0 }]; let x = tipSec.x, y = tipSec.y, z = tipSec.z; const total = H / sin(cant); for (let i = 1; i <= n; i++) { const t = i / n, a = cant * min(1, t * total / R), ds = total / n; x += cos(a) * ds; y += sgn * sin(a) * ds; z += ds * tan(sw); r.push({ x, y, z, c: lerp(tipSec.c, c1, pow(t, .8)), t: .09, a: sgn * a }); } return r; };
-  if (s.tip === 'blended') lets.push(curve(1, winglet, 80 * PI / 180, .9, tipSec.c * .36, .55));
-  if (s.tip === 'sharklet') lets.push(curve(1, winglet, 78 * PI / 180, 1.0, tipSec.c * .4, .5));
-  if (s.tip === 'split') { lets.push(curve(1, winglet, 74 * PI / 180, .6, tipSec.c * .3, .62)); lets.push(curve(-1, 1.15, 52 * PI / 180, .1, tipSec.c * .22, .7, 3)); }
-  if (s.tip === 'a330') lets.push(curve(1, winglet, 62 * PI / 180, .3, tipSec.c * .42, .8, 4));
-  if (s.tip === 'a350') lets.push(curve(1, winglet, 78 * PI / 180, 2.4, tipSec.c * .2, .75, 8));
-  if (s.tip === 'fence') { const q = tipSec; for (const d of [1, -1]) lets.push([{ ...q, z: q.z + q.c * .2, c: q.c * .8, a: d * PI / 2 }, { x: q.x + .15, y: q.y + d * 1.2, z: q.z + q.c * .72, c: q.c * .3, t: .05, a: d * PI / 2 }]); }
+  const lets = winglets(s, sec.at(-1));
   return { sec, lets, at, h, kinkY, root, le, y1, Y };
 }
 
@@ -112,8 +139,8 @@ function fuseTexture(s, key, low) {
   L.fuse(env);
   // panel lines, doors, windows
   g.strokeStyle = 'rgba(40,50,60,.10)'; g.lineWidth = 1; for (let x = s.fw * 1.4; x < s.L - s.fw; x += s.L > 50 ? 5.2 : 3.4) { g.beginPath(); g.moveTo(x * px, 0); g.lineTo(x * px, CH); g.stroke(); }
-  const A38 = s.nose === 'a380', updoors = A38 && [.291, .562, .687], decks = A38 ? [-.33, 2.36] : s.hump ? [.47] : [s.fh * .1], x0 = A38 ? 7.9 : s.fw * 1.5, x1 = A38 ? 53.1 : s.L - s.fw * 2.35;
-  const doors = s.cargo ? [.128] : A38 ? [.088, .228, .455, .625, .749] : s.hump ? [.128, .32, .47, .64, .83] : s.L > 50 ? [.095, .27, .56, .79] : s.L > 43 ? [.115, .33, .62, .84] : [.125, .855];
+  const A38 = s.nose === 'a380', updoors = A38 && [.291, .562, .687], decks = A38 ? [-.33, 2.36] : s.hump ? [.47] : [s.fh * .1], x0 = s.win ? s.win[0] : A38 ? 7.9 : s.fw * 1.5, x1 = s.win ? s.win[1] : A38 ? 53.1 : s.L - s.fw * 2.35;
+  const doors = s.doors || (s.body ? [.1] : 0) || s.cargo ? s.doors || (s.body ? [.1] : [.128]) : A38 ? [.088, .228, .455, .625, .749] : s.hump ? [.128, .32, .47, .64, .83] : s.L > 50 ? [.095, .27, .56, .79] : s.L > 43 ? [.115, .33, .62, .84] : [.125, .855];
   side(({ g, left }) => {
     if (s.hump) { /* a jumbo's rows are set by height, so they stay straight along the nose and up the leaning side of the upper deck */
       const row = (x, y) => rowAt(s, x, y) * circ / 4, win = (x, y) => { const a = row(x, y - .2), b = row(x, y + .2); g.beginPath(); g.roundRect(x - .13, a, .26, b - a, .09); g.fill(); }; g.fillStyle = '#1b2430';
@@ -127,7 +154,7 @@ function fuseTexture(s, key, low) {
     g.strokeStyle = L.dark ? 'rgba(220,225,230,.7)' : 'rgba(60,70,85,.75)'; g.lineWidth = .045;
     doors.forEach(d => { const x = d * s.L; g.beginPath(); g.roundRect(x - .5, decks[0] - 1.05, 1.0, 1.9, .18); g.stroke(); g.fillStyle = '#1b2430'; g.fillRect(x - .09, decks[0] + .1, .18, .3); });
     if (updoors) updoors.forEach(d => { g.beginPath(); g.roundRect(d * s.L - .45, decks[1] - .95, .9, 1.75, .18); g.stroke(); });
-    if (s.cargo) { g.lineWidth = .07; if (left) { g.beginPath(); g.roundRect(s.L * .63, -.9, 3.4, 3.1, .15); g.stroke(); } g.beginPath(); g.moveTo(5.6, -s.fh * .6); g.lineTo(5.6, 2.3); g.stroke(); g.lineWidth = .045; } /* side cargo door on the left, and the seam of the nose door */
+    if (s.cargo && s.hump) { g.lineWidth = .07; if (left) { g.beginPath(); g.roundRect(s.L * .63, -.9, 3.4, 3.1, .15); g.stroke(); } g.beginPath(); g.moveTo(5.6, -s.fh * .6); g.lineTo(5.6, 2.3); g.stroke(); g.lineWidth = .045; } /* side cargo door on the left, and the seam of the nose door */
     if (s.L < 50) for (const ex of [.44, .465]) { g.beginPath(); g.roundRect(ex * s.L - .27, decks[0] - .5, .54, .95, .1); g.stroke(); }
     g.strokeStyle = 'rgba(60,70,85,.35)'; for (const c of [.24, .7]) { g.strokeRect(c * s.L, -s.fh * .42, s.L > 50 ? 2.7 : 1.4, s.L > 50 ? 1.7 : 1.1); }
   });
@@ -142,11 +169,13 @@ function cockpit({ g, s }) {
     dream: [[[1.2, 2], [2.05, 2], [2.35, 36], [1.5, 50]], [[1.55, 52], [2.42, 38], [3.15, 56], [2.35, 69]]],
     mask: [[[1.15, 2], [1.98, 2], [2.12, 28], [1.35, 40]], [[1.38, 42], [2.17, 30], [2.6, 45], [1.78, 57]], [[1.82, 58.5], [2.66, 46.5], [3.1, 56], [2.45, 70]]],
     a380: [[[1.35, 3], [1.95, 3], [2.05, 26], [1.45, 38]], [[1.48, 40], [2.1, 28], [2.42, 40], [1.75, 55]], [[1.79, 56.5], [2.47, 41.5], [2.78, 48], [2.3, 62]]],
+    antonov: [[[5.6, 3], [6.5, 3], [6.9, 22], [5.9, 27]], [[5.95, 29], [6.95, 24], [7.4, 42], [6.4, 47]], [[6.45, 49], [7.45, 44], [7.8, 56], [7, 60]]],
+    concorde: [[[6.3, 4], [7.3, 4], [7.5, 38], [6.5, 46]], [[6.6, 48], [7.6, 40], [7.95, 60], [7.15, 68]]],
     jumbo: 0,
-  }[k] || (() => { /* a jumbo's glass is a level band, sill 3.54 m and top 4.1 m above the body centre line, from the nose top line round to the side: one big pane each side of the centre post, then two side panes */
+  }[s.cock || k] || (() => { /* a jumbo's glass is a level band, sill 3.54 m and top 4.1 m above the body centre line, from the nose top line round to the side: one big pane each side of the centre post, then two side panes */
     const H = (x, y) => [x, 90 * (1 - rowAt(s, x, y))], C = x => [x, 2];
     return [[C(4.72), C(5.74), H(5.98, 4.1), H(5.5, 3.54), H(5.25, 3.54), H(5.0, 3.54)], [H(5.57, 3.54), H(6.06, 4.1), H(6.28, 4.1), H(6.07, 3.54)], [H(6.14, 3.54), H(6.35, 4.1), H(6.68, 4.1), H(6.68, 3.52)]]; })();
-  const sc = k === 'jumbo' ? 1 : k === 'a380' ? f * .6 : s.L > 50 ? f * .84 : f, draw = (P, pad) => { for (const m of [u, ur]) { g.beginPath(); P.forEach(([x, a], i) => { const q = m(x * sc, a); i ? g.lineTo(...q) : g.moveTo(...q); }); g.closePath(); g.fill(); if (pad) { g.lineWidth = pad; g.stroke(); } } };
+  const sc = s.cs || (k === 'jumbo') ? s.cs || 1 : k === 'a380' ? f * .6 : s.L > 50 ? f * .84 : f, draw = (P, pad) => { for (const m of [u, ur]) { g.beginPath(); P.forEach(([x, a], i) => { const q = m(x * sc, a); i ? g.lineTo(...q) : g.moveTo(...q); }); g.closePath(); g.fill(); if (pad) { g.lineWidth = pad; g.stroke(); } } };
   if (k === 'mask') { g.fillStyle = g.strokeStyle = '#0c0e12'; g.lineJoin = 'round'; for (const P of sets) draw(P, 14); } else { g.strokeStyle = 'rgba(70,78,88,.8)'; g.fillStyle = '#111820'; for (const P of sets) draw(P, 4); }
   g.fillStyle = '#0f1a26'; for (const P of sets) draw(P, 0);
 }
@@ -229,7 +258,7 @@ export const LIV = {
     fuse(e) { const { s } = e, L = s.L, f = s.fh; e.all('#e01b22'); e.side(({ g, text }) => { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, f * .02); g.bezierCurveTo(L * .2, -f * .28, L * .42, -f * .5, L * .6, -f * .82); g.lineTo(0, -f * .82); g.fill(); text('AirAsia', L * .17, f * .22, f * .42, 'italic 800 ' + SANS, '#fff'); text('airasia.com', L * .6, -f * .42, f * .17, '600 ' + SANS, '#fff'); }); },
     tail(g, m) { g.fillStyle = '#e01b22'; g.fillRect(0, 0, 512, 512); g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 30; g.beginPath(); g.arc(120, 560, 420, -1.5, -.2); g.stroke(); readable(g, m, 310, 280, () => { g.fillStyle = '#fff'; g.font = 'italic 800 92px "Segoe UI",Arial'; g.textAlign = 'center'; g.fillText('AirAsia', 0, 0); }); } },
   airbus: { eng: '#f2f4f7', tip: '#0b2a5b', belly: '#cfd5dc',
-    fuse(e) { const { s } = e, L = s.L, f = s.fh; e.all('#f6f7f9'); e.side(({ g, text }) => { g.fillStyle = '#0b2a5b'; g.beginPath(); g.moveTo(L * .68, -f); g.quadraticCurveTo(L * .76, 0, L * .79, f); g.lineTo(L, f); g.lineTo(L, -f); g.fill(); for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#1d5fa8' : '#0b2a5b'; g.globalAlpha = 1 - i / 18; g.beginPath(); g.arc(L * (.67 - i * .008) + (i % 3) * .3, f * (-.55 + (i * 7 % 10) * .12), f * .07 * (1 - i / 22), 0, 7); g.fill(); } g.globalAlpha = 1; const h = f * (s.nose === 'a380' ? .25 : .32); text('AIRBUS', L * .3, f * .24, h, '800 ' + SANS, '#0b2a5b'); text(s.short, L * .15, f * .24, h, 'italic 700 ' + SANS, '#1d5fa8'); }); },
+    fuse(e) { const { s } = e, L = s.L, f = s.fh; e.all('#f6f7f9'); e.side(({ g, text, left }) => { g.fillStyle = '#0b2a5b'; g.beginPath(); g.moveTo(L * .68, -f); g.quadraticCurveTo(L * .76, 0, L * .79, f); g.lineTo(L, f); g.lineTo(L, -f); g.fill(); for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#1d5fa8' : '#0b2a5b'; g.globalAlpha = 1 - i / 18; g.beginPath(); g.arc(L * (.67 - i * .008) + (i % 3) * .3, f * (-.55 + (i * 7 % 10) * .12), f * .07 * (1 - i / 22), 0, 7); g.fill(); } g.globalAlpha = 1; const h = f * (s.body ? .17 : s.nose === 'a380' ? .25 : .32); if (s.body) return void pair(text, left, L * .3, f * .05, f * .13, f * .03, ['BELUGA', '800 ' + SANS, '#0b2a5b'], ['AIRBUS', '800 ' + SANS, '#4a86c8']); text('AIRBUS', L * .3, f * .24, h, '800 ' + SANS, '#0b2a5b'); text(s.short, L * .15, f * .24, h, 'italic 700 ' + SANS, '#1d5fa8'); }); },
     tail(g, m) { const q = g.createLinearGradient(0, 512, 512, 0); q.addColorStop(0, '#1d5fa8'); q.addColorStop(1, '#0b2a5b'); g.fillStyle = q; g.fillRect(0, 0, 512, 512); g.strokeStyle = 'rgba(255,255,255,.25)'; for (let i = 0; i < 6; i++) { g.lineWidth = 12 - i; g.beginPath(); g.arc(330, 270, 40 + i * 34, 0, 7); g.stroke(); } } },
   carbon: { eng: '#f2f4f7', tip: '#1d2126', belly: '#cfd5dc',
     fuse(e) { const { s } = e, L = s.L, f = s.fh; e.all('#f6f7f9'); e.side(({ g, text, left }) => { g.save(); g.beginPath(); g.moveTo(L * .56, -f); g.bezierCurveTo(L * .64, -f * .2, L * .72, f * .3, L * .74, f); g.lineTo(L, f); g.lineTo(L, -f); g.clip(); g.fillStyle = '#1d2126'; g.fillRect(L * .5, -f, L * .5, f * 2); for (let x = L * .5; x < L; x += .7) for (let y = -f; y < f; y += .7) { g.fillStyle = (Math.round(x / .7) + Math.round(y / .7)) % 2 ? '#2c3239' : '#171a1e'; g.fillRect(x, y, .7, .7); } g.restore(); pair(text, left, L * .15, f * .22, f * .4, 0, ['A350', '900 ' + SANS, '#1d2126'], ['-1000', '300 ' + SANS, '#1d2126']); text('AIRBUS', L * .4, f * .25, f * .26, '800 ' + SANS, '#0b2a5b'); }); },
@@ -261,6 +290,24 @@ export const LIV = {
     tail(g) { g.fillStyle = '#006564'; g.fillRect(0, 0, 512, 512); g.translate(280, 265); g.scale(170, 170); brushwing(g, '#fff'); } },
 };
 
+const stripe = (g, L, y, h, c) => { g.fillStyle = c; g.fillRect(0, y, L, h); };
+Object.assign(LIV, {
+  belugaxl: { eng: '#f2f4f7', tip: '#0b2a5b', belly: '#cfd5dc', /* the smiling whale: a long smile running back from the cockpit windows, turning up at the end, and an eye above it */
+    fuse(e) { LIV.airbus.fuse(e); const s = e.s, at = (x, h) => level(s, x, h) * e.circ / 4; e.side(({ g, text }) => { const f = s.fh; text('XL', s.L * .36, -f * .02, f * .5, 'italic 800 ' + SANS, 'rgba(120,130,145,.35)');
+      g.strokeStyle = '#10182c'; g.lineWidth = .3; g.lineCap = g.lineJoin = 'round'; g.beginPath(); for (let x = 3.3; x <= 12.4; x += .3) g.lineTo(x, at(x, 3.05 + (x > 9.6 ? pow(x - 9.6, 2) * .2 : 0))); g.stroke();
+      const ex = 14.4, ey = at(14.4, 5.6); g.fillStyle = '#10182c'; g.beginPath(); g.ellipse(ex, ey, .62, .5, 0, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(ex - .18, ey + .16, .15, 0, 7); g.fill(); }); },
+    tail(g, m) { LIV.airbus.tail(g, m); } },
+  antonov: { eng: '#f4f5f7', tip: '#f4f5f7', belly: '#dfe3e8', /* white with the blue and yellow cheat line */
+    fuse(e) { const { s } = e, L = s.L, f = s.fh; e.all('#f5f6f8'); e.side(({ g, text }) => { stripe(g, L, f * .1, f * .075, '#1f5fb4'); stripe(g, L, f * .045, f * .04, '#f2c81e'); text('ANTONOV', L * .2, f * .27, f * .2, '800 ' + SANS, '#1f5fb4'); text(s.short.replace('An-', ''), L * .12, f * .27, f * .2, '800 ' + SANS, '#1f5fb4'); }); },
+    tail(g, m) { g.fillStyle = '#f5f6f8'; g.fillRect(0, 0, 512, 512); g.save(); g.translate(256, 256); g.rotate(-.5); g.fillStyle = '#1f5fb4'; g.fillRect(-500, -40, 1000, 90); g.fillStyle = '#f2c81e'; g.fillRect(-500, 50, 1000, 60); g.restore(); } },
+  ba: { eng: '#f6f7f9', tip: '#f6f7f9', belly: '#f6f7f9', /* British Airways: all white, a red and blue ribbon at the nose, the flag flying on the fin */
+    fuse(e) { const { s } = e, L = s.L, f = s.fh; e.all('#f7f8fa'); e.side(({ g, text }) => { ribbon(g, L * .17, -f * .12, L * .3, f * .02, 0, f * .05, f * .1, '#c8102e'); ribbon(g, L * .165, -f * .2, L * .27, -f * .1, 0, f * .03, f * .08, '#15275e'); text('BRITISH AIRWAYS', L * .32, f * .34, f * .24, '500 ' + SANS, '#15275e'); }); },
+    tail(g, m) { g.fillStyle = '#f7f8fa'; g.fillRect(0, 0, 512, 512); const wave = (c, y, h) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(170, y - 90, 340, y + 90, 512, y - 20); g.lineTo(512, y - 20 + h); g.bezierCurveTo(340, y + 90 + h, 170, y - 90 + h, 0, y + h); g.fill(); }; wave('#15275e', 60, 150); wave('#c8102e', 230, 70); wave('#15275e', 330, 190); } },
+  af: { eng: '#f6f7f9', tip: '#f6f7f9', belly: '#f6f7f9', /* Air France: white, dark blue titles, blue and red bars up the fin */
+    fuse(e) { const { s } = e, L = s.L, f = s.fh; e.all('#f7f8fa'); e.side(({ text }) => text('AIR FRANCE', L * .3, f * .34, f * .25, '700 ' + SANS, '#0f2a6b')); },
+    tail(g, m) { g.fillStyle = '#f7f8fa'; g.fillRect(0, 0, 512, 512); g.save(); g.translate(256, 256); g.rotate(-.9); [['#0f2a6b', -150, 70], ['#0f2a6b', -60, 50], ['#0f2a6b', 10, 34], ['#d2202f', 64, 70]].forEach(([c, x, w]) => { g.fillStyle = c; g.fillRect(x, -600, w, 1200); }); g.restore(); } },
+});
+
 // ---------- assembly ----------
 const texCache = new Map();
 const cached = (k, f) => { if (!texCache.has(k)) texCache.set(k, f()); return texCache.get(k); };
@@ -268,20 +315,22 @@ let fanTex;
 function fanTexture() { if (fanTex) return fanTex; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#0b0d10'; g.fillRect(0, 0, 256, 256); g.translate(128, 128); for (let i = 0; i < 20; i++) { g.rotate(2 * PI / 20); const q = g.createLinearGradient(0, 0, 26, 0); q.addColorStop(0, '#2a2f36'); q.addColorStop(1, '#9aa3ad'); g.fillStyle = q; g.beginPath(); g.moveTo(3, -30); g.quadraticCurveTo(26, -80, 20, -124); g.lineTo(6, -126); g.quadraticCurveTo(4, -70, -4, -30); g.fill(); } g.fillStyle = '#c9ced4'; g.beginPath(); g.arc(0, 0, 34, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 6; g.beginPath(); for (let a = 0; a < 7; a += .2) g.lineTo(cos(a) * a * 4, sin(a) * a * 4); g.stroke(); fanTex = new THREE.CanvasTexture(c); fanTex.colorSpace = THREE.SRGBColorSpace; return fanTex; }
 
 export function buildAircraft(s, livKey, { low = false } = {}) {
-  const root = new THREE.Group(), L = LIV[livKey], big = s.L > 50, wb = wheelbase(s), mainX = s.L * (s.L < 45 ? .5 : .505) , z0 = -mainX, D = s.e.d;
-  const gearH = s.nose === 'a380' ? 2.0 : s.hump ? 1.85 : big ? 2.0 : s.nose === 'boeing' ? 1.05 : 1.45, yc = gearH + s.fh / 2;
+  const root = new THREE.Group(), L = LIV[livKey], big = s.L > 50, wb = wheelbase(s), mainX = s.L * (s.mx || (s.L < 45 ? .5 : .505)), z0 = -mainX, D = s.e.d;
+  const gearH = s.gh || (s.nose === 'a380') ? s.gh || 2.0 : s.hump ? 1.85 : big ? 2.0 : s.nose === 'boeing' ? 1.05 : 1.45, yc = gearH + s.fh / 2;
   const std = (c, r = .35, m = .1, x = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...x });
   const M = { fuse: new THREE.MeshStandardMaterial({ map: cached(s.name + livKey + low, () => fuseTexture(s, livKey, low)), roughness: .32, metalness: .08 }), wing: std('#b9c0c8', .42, .3), tip: L.tipLogo ? new THREE.MeshStandardMaterial({ map: cached('tiplogo', tipTexture), roughness: .35 }) : L.tipStripe ? new THREE.MeshStandardMaterial({ map: cached('ts' + livKey, () => stripeTexture(L.tipStripe)), roughness: .35 }) : std(L.tip), belly: std(L.belly), eng: std(L.eng), nac: L.nac && new THREE.MeshStandardMaterial({ map: cached('n' + livKey, () => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'); g.fillStyle = L.eng; g.fillRect(0, 0, 1024, 512); L.nac(g); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }), roughness: .32, metalness: .08 }), metal: std('#d5dae0', .18, .95), dark: std('#22262b', .6, .4), hot: std('#6d655c', .4, .8), tyre: std('#15171a', .9, 0), strut: std('#c8ccd1', .35, .7), tail: new THREE.MeshStandardMaterial({ map: cached('t' + livKey, () => tailTexture(livKey)), roughness: .32, metalness: .08 }), fan: new THREE.MeshStandardMaterial({ map: fanTexture(), roughness: .4, metalness: .6 }) };
   const bags = {}, sleeve = {}; const put = (m, g, B = bags) => (B[m] ||= []).push(g.index ? g.toNonIndexed() : g);
-  put('fuse', outward(s.nose === 'a380' ? egg380(buildFuselage(s, yc, z0)) : buildFuselage(s, yc, z0)));
+  const yk = yc - s.fh / 2; put('fuse', outward(s.nose === 'a380' || s.egg ? egg380(buildFuselage(s, yc, z0), s.egg) : buildFuselage(s, yc, z0)));
   // wing + belly fairing
-  const yw = s.nose === 'a380' ? yc - s.fh * .28 : yc - s.fh * .33, zLE = s.nose === 'a380' ? z0 + 18 : -(s.S * 2 / s.span) * (big ? 1.52 : 1.6) * .66 - (big ? s.fw * .1 : .1), W = wingSections(s, yw, zLE);
+  const yw = s.wing ? yk + s.wy : s.nose === 'a380' ? yc - s.fh * .28 : yc - s.fh * .33, zLE = s.wing ? z0 + s.wz : s.nose === 'a380' ? z0 + 18 : -(s.S * 2 / s.span) * (big ? 1.52 : 1.6) * .66 - (big ? s.fw * .1 : .1), W = wingSections(s, yw, zLE);
   const wg = loft(W.sec, null, s.nose === 'a380' ? FOIL2 : FOIL); put('wing', wg); put('wing', mirrorX(wg)); for (const l of W.lets) { const at = Y => { let i = 1; while (i < l.length - 1 && abs(l[i].y - l[0].y) < abs(Y - l[0].y)) i++; const a = l[i - 1], b = l[i], t = clamp((Y - a.y) / ((b.y - a.y) || 1), 0, 1); return [lerp(a.z, b.z, t), lerp(a.c, b.c, t)]; }, y0 = l[0].y, y1 = l.at(-1).y; const g = loft(l, (X, Y, Z) => { const [z, c] = at(Y); return [clamp((Z - z) / c, 0, 1), clamp((Y - y0) / (y1 - y0), 0, 1)]; }); put('tip', g); put('tip', mirrorX(g)); }
-  if (s.nose === 'a380') put('belly', belly380(s, yc, z0)); else { const f = new THREE.SphereGeometry(1, 24, 14); f.scale(s.fw * .56, s.fh * .26, W.root * .86); f.translate(0, yc - s.fh * .36, zLE + W.root * .5); put('belly', f); }
+  if (s.nose === 'a380') put('belly', belly380(s, yc, z0)); else if (s.fair) { const f = new THREE.SphereGeometry(1, 24, 14), [a, b, y, z, l] = s.fair; f.scale(a, b, l); f.translate(0, yk + y, z0 + z); put('belly', f); } else if (s.fair !== 0) { const f = new THREE.SphereGeometry(1, 24, 14); f.scale(s.fw * .56, s.fh * .26, W.root * .86); f.translate(0, yc - s.fh * .36, zLE + W.root * .5); put('belly', f); }
   // tailplane + fin
   const L0 = z0 + s.L, th = s.span * (s.nose === 'a380' ? .19 : .2), tc = s.L * (big ? .1 : .115), ty = yc + s.fh * (s.nose === 'a380' ? .2 : .2), tz = L0 - tc * 1.62 - s.fw * .12;
-  if (s.nose === 'a380') { const g = loft([{ x: 0, y: yc + .55, z: z0 + 56.5, c: 11.2, t: .1 }, { x: th, y: yc + .55 + th * .13, z: z0 + 56.5 + th * tan(43 * PI / 180), c: 2.5, t: .09 }]); put('wing', g); put('wing', mirrorX(g)); } else { const g = loft([{ x: 0, y: ty, z: tz, c: tc * 1.02, t: .1 }, { x: th, y: ty + th * .11, z: tz + th * tan(33 * PI / 180), c: tc * .36, t: .09 }]); put('wing', g); put('wing', mirrorX(g)); }
-  { const fh = s.H - (yc + s.fh * .42), fc = s.L * (s.nose === 'a380' ? .17 : big ? .125 : .15), sw = tan((s.nose === 'a380' ? 45 : big ? 41 : 37) * PI / 180), y0 = yc + s.fh * .42, fz = L0 - fc * 1.38 - s.fw * (s.nose === 'a380' ? .12 : .35), y1 = s.H, tr = s.nose === 'a380' ? .29 : .38;
+  if (s.tail) { const t = s.tail, y = yk + t.y, z = z0 + t.z, tip = { x: t.th, y: y + t.th * tan(t.dih * PI / 180), z: z + t.th * tan(t.sw * PI / 180), c: t.ct, t: .09 }, g = loft([{ x: 0, y, z, c: t.c, t: .1 }, tip]); put('wing', g); put('wing', mirrorX(g));
+    if (s.tfin) { const f = s.tfin, k = tan(f.sw * PI / 180), za = tip.z + (tip.c - f.c) / 2, a = PI / 2, sec = [{ x: tip.x, y: tip.y - f.dn, z: za + f.dn * k * .6, c: f.c * .8, t: .09, a }, { x: tip.x, y: tip.y, z: za, c: f.c, t: .09, a }, { x: tip.x, y: tip.y + f.up, z: za + f.up * k, c: f.ct, t: .08, a }], zb = za + f.up * k + f.ct, e = loft(sec, (X, Y, Z) => [clamp((Z - za) / (zb - za), 0, 1) * .498, clamp((Y - tip.y + f.dn) / (f.up + f.dn), 0, 1)]); put('tail', e); put('tail', mirrorX(e)); } /* fins on the tailplane tips */
+  } else if (s.notail) ; else if (s.nose === 'a380') { const g = loft([{ x: 0, y: yc + .55, z: z0 + 56.5, c: 11.2, t: .1 }, { x: th, y: yc + .55 + th * .13, z: z0 + 56.5 + th * tan(43 * PI / 180), c: 2.5, t: .09 }]); put('wing', g); put('wing', mirrorX(g)); } else { const g = loft([{ x: 0, y: ty, z: tz, c: tc * 1.02, t: .1 }, { x: th, y: ty + th * .11, z: tz + th * tan(33 * PI / 180), c: tc * .36, t: .09 }]); put('wing', g); put('wing', mirrorX(g)); }
+  if (!s.nofin) { const F = s.fin || {}, y0 = F.y ? yk + F.y : yc + s.fh * .42, fh = s.H - y0, fc = F.c || s.L * (s.nose === 'a380' ? .17 : big ? .125 : .15), sw = tan((F.sw || (s.nose === 'a380' ? 45 : big ? 41 : 37)) * PI / 180), fz = F.z ? z0 + F.z : L0 - fc * 1.38 - s.fw * (s.nose === 'a380' ? .12 : .35), y1 = s.H, tr = F.tr || (s.nose === 'a380' ? .29 : .38);
     const secs = [{ h: -.06, c: fc * 1.12, dz: -.02 * fc }, { h: .0, c: fc, dz: 0 }, { h: 1, c: fc * tr, dz: fh * sw }]; if (s.nose === 'boeing' && !big) secs.unshift({ h: -.1, c: fc * 1.75, dz: -fc * .72 });
     if (s.nose === 'a380') secs.splice(0, 2, ...[[-.1, -2.6], [.045, -1.5], [.1, -.55], [.17, -.1], [.26, 0]].map(([h, o]) => ({ h, dz: h * fh * sw + o, c: fc + (fh * sw + fc * tr - fc) * h - h * fh * sw - o }))); /* curved fillet where the leading edge meets the crown */
     const zA = fz, zB = fz + fh * sw + fc * tr, uv = (X, Y, Z) => [clamp((Z - zA) / (zB - zA), 0, 1) * .498 + (X > 0 ? .501 : 0), clamp((Y - y0) / (y1 - y0), 0, 1)];
@@ -290,9 +339,12 @@ export function buildAircraft(s, livKey, { low = false } = {}) {
     for (let i = 0; i < secs.length - 1; i++) for (let j = 0; j < n; j++) { const a = i * n + j, b = i * n + (j + 1) % n; tri(a, a + n, b); tri(b, a + n, b + n); } const e = (secs.length - 1) * n; for (let j = 1; j < n - 1; j++) tri(e, e + j + 1, e + j); put('tail', geo(P, NI, NU)); }
   // engines
   const fans = [], lathe = (pts, seg = 32) => { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), seg); g.rotateX(PI / 2); return g; };
-  const ex = [s.e.y, s.e.y2].filter(Boolean), ends = [];
+  const ex = s.e.box ? [] : [s.e.y, s.e.y2, s.e.y3].filter(Boolean), ends = [];
+  if (s.e.box) { const [ya, yb, za, zb, dp] = s.e.box; for (const sg of [1, -1]) { const X = sg * (ya + yb) / 2, top = W.at((ya + yb) / 2).y - .1, cy = top - dp / 2, b = new THREE.BoxGeometry(yb - ya, dp, zb - za); b.translate(X, cy, z0 + (za + zb) / 2); put('eng', b); /* two engines side by side in one box under each wing */
+      const d = new THREE.BoxGeometry(yb - ya - .16, dp - .16, .1); d.translate(X, cy, z0 + za - .02); put('dark', d); const sp = new THREE.BoxGeometry(.12, dp, 3); sp.translate(X, cy, z0 + za + 1.4); put('eng', sp);
+      for (const k of [-1, 1]) { const nx = X + k * (yb - ya) / 4, n = lathe([[.5, 0], [.62, .15], [.6, 1.1]]); n.translate(nx, cy, z0 + zb - .1); put('hot', n); const c = lathe([[.5, .2], [.02, .25]], 16); c.translate(nx, cy, z0 + zb); put('dark', c); ends.push([nx, cy, z0 + zb + 1]); } } }
   for (const y of ex) for (const sg of [1, -1]) {
-    const w = W.at(y), R = D / 2, l = s.e.l, ez = w.z - l * (s.nose === 'a380' ? .8 : .5), ey = max(w.y - R * (s.e.flat ? .98 : 1.22), R * (s.e.flat ? .93 : 1) + .48), X = y * sg;
+    const w = W.at(y), R = D / 2, l = s.e.l, ez = w.z - l * (s.e.fwd || (s.nose === 'a380' ? .8 : .5)), ey = max(w.y - R * (s.e.drop || (s.e.flat ? .98 : 1.22)), R * (s.e.flat ? .93 : 1) + .48), X = y * sg;
     const rv = !low && !(s.nose === 'a380' && y === s.e.y2) ? sleeve : bags; /* A380: only the inner engines reverse */ const pl = (g, m, B) => { if (s.e.flat) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, p.getY(i) * .88); g.computeVertexNormals(); } g.translate(X, ey, ez); put(m, g, B); };
     pl(lathe([[R * .8, .28], [R * .86, .06], [R * .93, 0], [R * .99, .07], [R * 1.02, .3]].map(([a, b]) => [a, b])), 'metal');
     const cowl = (p, v0) => { const g = lathe(p), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, v0 + u.getY(i) / 2); return g; }, cm = L.nac ? 'nac' : 'eng';
@@ -306,15 +358,16 @@ export function buildAircraft(s, livKey, { low = false } = {}) {
   }
   // flaps (slide aft + droop), spoilers, flap-track fairings
   const flaps = [], spoilers = [], pan = (ya, yb, cf, back, m) => { const A = W.at(ya), B = W.at(yb), out = []; for (const sg of [1, -1]) { const ca = A.c * cf, cb = B.c * cf, za = A.z + A.c * back, zb = B.z + B.c * back; const g0 = loft([{ x: 0, y: 0, z: 0, c: ca, t: .12 }, { x: yb - ya, y: B.y - A.y, z: zb - za, c: cb, t: .12 }]); const g = sg > 0 ? g0 : mirrorX(g0); const me = new THREE.Mesh(g, m); const grp = new THREE.Group(); grp.position.set(sg * ya, A.y, za); grp.add(me); grp.userData = { c: ca, y: A.y, z: za, ax: new THREE.Vector3(sg * (yb - ya), B.y - A.y, zb - za).normalize().multiplyScalar(sg) }; root.add(grp); out.push(grp); } return out; };
-  flaps.push(...pan(s.fw * .52, W.kinkY * .97, .2, .775, M.wing), ...pan(W.kinkY * 1.03, W.h * .7, .24, .735, M.wing));
-  spoilers.push(...pan(s.fw * .62, W.kinkY * .94, .1, .66, M.wing), ...pan(W.kinkY * 1.06, W.h * .66, .12, .62, M.wing)); for (const q of spoilers) { q.children[0].scale.y = .25; q.userData.up = true; }
-  for (const t of big ? [.2, .34, .5, .66] : [.3, .48, .64]) { const w = W.at(W.h * t); for (const sg of [1, -1]) { const g = new THREE.SphereGeometry(1, 10, 8); g.scale(.2 * (big ? 1.5 : 1), .24 * (big ? 1.6 : 1), w.c * .26 + (big ? .8 : .4)); g.translate(sg * w.x, w.y - w.c * .055, w.z + w.c * .86); put('wing', g); } }
+  if (!s.delta) flaps.push(...pan(s.fw * .52, W.kinkY * .97, .2, .775, M.wing), ...pan(W.kinkY * 1.03, W.h * .7, .24, .735, M.wing));
+  if (!s.delta) spoilers.push(...pan(s.fw * .62, W.kinkY * .94, .1, .66, M.wing), ...pan(W.kinkY * 1.06, W.h * .66, .12, .62, M.wing)); for (const q of spoilers) { q.children[0].scale.y = .25; q.userData.up = true; }
+  if (!s.delta) for (const t of big ? [.2, .34, .5, .66] : [.3, .48, .64]) { const w = W.at(W.h * t); for (const sg of [1, -1]) { const g = new THREE.SphereGeometry(1, 10, 8); g.scale(.2 * (big ? 1.5 : 1), .24 * (big ? 1.6 : 1), w.c * .26 + (big ? .8 : .4)); g.translate(sg * w.x, w.y - w.c * .055, w.z + w.c * .86); put('wing', g); } }
   // landing gear
   const gears = [], wheels = [], wheel = (r, w) => { const g = new THREE.CylinderGeometry(r, r, w, 20); g.rotateZ(PI / 2); return g; }, hubG = (r, w) => { const g = new THREE.CylinderGeometry(r * .5, r * .5, w * 1.04, 12); g.rotateZ(PI / 2); return g; };
   const leg = (x, z, top, r, n, axles, side) => { const g = new THREE.Group(); g.position.set(x, top, z); const st = [], ty = [], hb = [], h = top - r; const c = new THREE.CylinderGeometry(r * .26, r * .22, h, 10); c.translate(0, -h / 2, 0); st.push(c); const br = new THREE.CylinderGeometry(r * .13, r * .13, h * .8, 8); br.rotateX(.55); br.translate(0, -h * .4, h * .22); st.push(br); const w = r * .62; axles.forEach(a => { for (const k of n === 2 ? [-1, 1] : [0]) { const q = wheel(r, w); q.translate(k * w * .85, -h, a); ty.push(q); const q2 = hubG(r, w); q2.translate(k * w * .85, -h, a); hb.push(q2); } }); if (axles.length > 1) { const b = new THREE.BoxGeometry(r * .3, r * .35, axles.at(-1) - axles[0]); b.translate(0, -h, 0); st.push(b); }
     g.add(new THREE.Mesh(mergeGeometries(st), M.strut), new THREE.Mesh(mergeGeometries(ty), M.tyre), new THREE.Mesh(mergeGeometries(hb), M.metal)); g.userData = { side, top }; root.add(g); gears.push(g); return g; };
-  const r = s.nose === 'a380' ? .7 : big ? .67 : .56, track = s.nose === 'a380' ? 6.2 : s.hump ? 5.5 : big ? 5.3 : s.nose === 'boeing' ? 2.86 : 3.8, nw = W.at(track);
-  if (s.gear === 2) for (const q of [1, -1]) leg(track * q, 0, nw.y, r, 2, [0], q);
+  const r = s.nose === 'a380' ? .7 : big ? .67 : .56, track = s.track || (s.nose === 'a380') ? s.track || 6.2 : s.hump ? 5.5 : big ? 5.3 : s.nose === 'boeing' ? 2.86 : 3.8, nw = W.at(track);
+  if (s.axles) for (const q of [1, -1]) leg(track * q, 0, gearH + 1.4, r, 2, Array.from({ length: s.axles }, (_, i) => (i - (s.axles - 1) / 2) * 1.75), q); /* a row of twin wheels along each side of the hull */
+  else if (s.gear === 2) for (const q of [1, -1]) leg(track * q, 0, nw.y, r, 2, [0], q);
   else if (s.gear === 2.5) for (const q of [1, -1]) leg(track * q, 0, nw.y, r, 2, [-.95, .95], q);
   else if (s.gear === 3) for (const q of [1, -1]) leg(track * q, 0, nw.y, r, 2, [-1.5, 0, 1.5], q);
   else for (const q of [1, -1]) { leg(track * q, -1.4, nw.y, r, 2, [-.9, .9], q); leg((s.hump ? 1.95 : 2.6) * q, 1.9, gearH + 1, r, 2, s.hump ? [-.75, .75] : [-1.6, 0, 1.6], q); }
@@ -329,7 +382,7 @@ export function buildAircraft(s, livKey, { low = false } = {}) {
   if (low) for (const q of spoilers) root.remove(q);
   const qx = new THREE.Quaternion(), st = { flap: 0, sp: 0, gear: 1, rev: 0 };
   root.userData = {
-    spec: s, eye: new THREE.Vector3(-s.fw * .14, yc + (s.hump ? 3.85 : s.fh * (s.nose === 'a380' ? .1 : .23)), z0 + (s.hump ? 6.3 : s.fw * .72)), tail: L0, z0, yc, halfSpan: s.span / 2, tailTop: s.H, tipY: tp.y, tipZ: tp.z, engines: ends, wingEye: new THREE.Vector3(-s.fw * .5 - .35, yc + s.fh * .14, zLE + W.root * 1.12),
+    spec: s, eye: s.eye ? new THREE.Vector3(-.5, yk + s.eye[0], z0 + s.eye[1]) : new THREE.Vector3(-s.fw * .14, yc + (s.hump ? 3.85 : s.fh * (s.nose === 'a380' ? .1 : .23)), z0 + (s.hump ? 6.3 : s.fw * .72)), tail: L0, z0, yc, halfSpan: s.span / 2, tailTop: s.H, tipY: tp.y, tipZ: tp.z, engines: ends, wingEye: new THREE.Vector3(-s.fw * .5 - .35, yc + s.fh * .14, zLE + W.root * 1.12),
     strike: Math.atan2(yc - s.fh * .42, L0 * .82), M,
     animate(dt, a) {
       for (const f of fans) f.rotation.z += dt * (4 + a.n1 * 60);

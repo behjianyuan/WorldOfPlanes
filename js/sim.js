@@ -10,8 +10,10 @@ const CLA = 5.3, CL0 = .2;
 export const landingRun = (s, m) => s.ldr * lerp(.55, 1, clamp(m / s.mlw, .4, 1.4));
 export function takeoffRun(s, m) { const V = s.vr * KT * Math.sqrt(m / s.mtow) * 1.06, a = s.T * s.eng * .86 / m - .35; return V * V / (2 * a) + 330; }
 
+/** How thrust changes with Mach number. A supersonic jet's intakes gain from ram pressure where a fan engine fades. */
+export const lapse = (s, M) => Math.max(.35, 1 - .55 * M + .2 * M * M, s.sst ? .75 + .36 * M * M : 0);
 export class Flight {
-  constructor(spec, env) { this.s = spec; this.env = env; this.k = 1 / (Math.PI * (spec.span ** 2 / spec.S) * .82); this.cd0 = spec.L > 50 ? .0158 : .0205; this.wb = wheelbase(spec);
+  constructor(spec, env) { this.s = spec; this.env = env; this.k = spec.k || 1 / (Math.PI * (spec.span ** 2 / spec.S) * .82); this.cd0 = spec.L > 50 ? .0158 : .0205; this.wb = wheelbase(spec);
     Object.assign(this, { x: 0, y: 0, z: 0, V: 0, gam: 0, chi: 0, psi: 0, th: 0, ph: 0, al: 0, n1: 0, thr: 0, flap: 0, gear: 1, gearPos: 1, brake: 0, park: 1, spoiler: 0, rev: 0, engOn: 0, mass: spec.mtow * .8, fuel: 5000, mode: 'ground', t: 0, steer: 0, vy: 0, nz: 1, sx: 0, sy: 0, rough: 0, trimV: 0 }); this.events = []; this.ctl = { x: 0, y: 0, yaw: 0, brake: 0 }; this.ap = null; this.g = { h: 0, w: 0 }; this.air = 0; this.ra = 0; }
   static KEYS = ['x', 'y', 'z', 'V', 'gam', 'chi', 'psi', 'th', 'ph', 'al', 'n1', 'thr', 'flap', 'gear', 'gearPos', 'brake', 'park', 'spoiler', 'rev', 'engOn', 'mass', 'fuel', 'mode', 't', 'steer', 'vy', 'air', 'td', 'fvx', 'fvz', 'fvy', 'restT', 'arm'];
   save() { const o = {}; for (const k of Flight.KEYS) o[k] = this[k]; return o; }
@@ -20,11 +22,11 @@ export class Flight {
   get vr() { return this.s.vr * Math.sqrt(this.mass / this.s.mtow); } get vref() { return this.s.vref * Math.sqrt(this.mass / this.s.mlw); }
   get ias() { return ias(this.V, this.y) / KT; } get mach() { return this.V / atmos(this.y).a; }
   get ground() { return this.mode === 'ground'; }
-  thrustAt(n, h = this.y, V = this.V) { const A = atmos(h), M = V / A.a; return this.s.T * this.s.eng * n * A.s ** .8 * Math.max(.35, 1 - .55 * M + .2 * M * M); }
-  dragAt(cl) { const F = FLAPS[this.flap], M = this.mach, q = .5 * atmos(this.y).r * this.V ** 2, w = M > this.s.mach + .01 ? 20 * (M - this.s.mach - .01) ** 2 : 0; return q * this.s.S * (this.cd0 + this.k * cl * cl + F.cd + this.gearPos * .017 + this.spoiler * .045 + w); }
+  thrustAt(n, h = this.y, V = this.V) { const A = atmos(h), M = V / A.a; return this.s.T * this.s.eng * n * A.s ** .8 * lapse(this.s, M); }
+  dragAt(cl) { const F = FLAPS[this.s.delta ? 0 : this.flap], M = this.mach, q = .5 * atmos(this.y).r * this.V ** 2, w = M > this.s.mach + .01 ? 20 * (M - this.s.mach - .01) ** 2 : 0; return q * this.s.S * (this.cd0 + this.k * cl * cl + F.cd + this.gearPos * .017 + this.spoiler * .045 + w); }
   /** Lift coefficient needed for steady flight at the current speed. */
   get clReq() { return this.mass * G0 / Math.max(1, .5 * atmos(this.y).r * this.V ** 2 * this.s.S); }
-  get stallV() { return Math.sqrt(2 * this.mass * G0 / (atmos(this.y).r * this.s.S * FLAPS[this.flap].max)); }
+  get stallV() { return Math.sqrt(2 * this.mass * G0 / (atmos(this.y).r * this.s.S * FLAPS[this.s.delta ? 0 : this.flap].max)); }
   step(dt) {
     this.t += dt; const c = this.ctl, tgt = this.engOn ? .05 + .95 * (this.rev && this.mode === 'ground' ? .75 * this.rev : this.thr ** 1.15) : 0;
     this.n1 += clamp((tgt - this.n1) / 1.6, -.22, .2) * dt; this.gearPos += clamp(this.gear - this.gearPos, -dt * .16, dt * .16); this.fuel = Math.max(0, this.fuel - this.thrustAt(this.n1) * 1.65e-5 * dt); this.mass -= this.fuel > 0 ? this.thrustAt(this.n1) * 1.65e-5 * dt : 0; if (this.fuel <= 0) this.engOn = 0;
@@ -33,7 +35,7 @@ export class Flight {
     if (this.mode === 'ground' || this.mode === 'air') this.collide();
   }
   stepGround(dt, c) {
-    const s = this.s, q = .5 * atmos(this.y).r * this.V * Math.abs(this.V), F = FLAPS[this.flap], cl = CL0 + F.cl + CLA * this.th - this.spoiler * .75, L = Math.max(0, q * s.S * cl), W = this.mass * G0, D = Math.abs(this.dragAt(cl)), load = Math.max(0, W - L);
+    const s = this.s, q = .5 * atmos(this.y).r * this.V * Math.abs(this.V), F = FLAPS[this.s.delta ? 0 : this.flap], cl = CL0 + F.cl + CLA * this.th - this.spoiler * .75, L = Math.max(0, q * s.S * cl), W = this.mass * G0, D = Math.abs(this.dragAt(cl)), load = Math.max(0, W - L);
     let T = this.thrustAt(this.n1) * (this.rev ? -.38 : 1); const pv = this.env.paved ? this.env.paved(this.x, this.z) : 1; this.rough = pv ? 0 : clamp(Math.abs(this.V) / 25, 0, 1);
     const vtd = (this.vref - 5) * KT, amax = vtd * vtd / (2 * Math.max(500, (landingRun(s, this.mass) - 720) * 1.11)); // brakes sized so the real-world landing distance is what you get
     const bk = Math.max(this.brake, c.brake, this.park ? 1 : 0), roll = (pv ? .013 : .07) * load, base = this.V > 3 ? D - Math.min(0, T) + roll : 0, bmax = Math.max(0, this.mass * amax * (pv ? 1 : .6) - base), fr = roll + Math.max(bk * bmax, clamp(this.mass * (c.decel || 0) - base, 0, bmax)); // c.decel: autobrake, tops up drag and reverse thrust to the wanted deceleration
@@ -49,7 +51,7 @@ export class Flight {
     if (this.brake || c.brake) if (v > 1 && this.park === 1 && c.brake) this.park = 0;
   }
   stepAir(dt, c) {
-    this.air += dt; const s = this.s, A = atmos(this.y), V = Math.max(this.V, 25), q = .5 * A.r * V * V, F = FLAPS[this.flap], W = this.mass * G0, clr = CL0 + F.cl - this.spoiler * .25;
+    this.air += dt; const s = this.s, A = atmos(this.y), V = Math.max(this.V, 25), q = .5 * A.r * V * V, F = FLAPS[this.s.delta ? 0 : this.flap], W = this.mass * G0, clr = CL0 + F.cl - this.spoiler * .25;
     let gd, pT, pr; if (this.ap?.active) { gd = clamp((this.ap.gamT - this.gam) * (this.ap.tight ? 1.5 : .7), -.16 * G0 / V, (this.ap.tight ? .35 : .18) * G0 / V); pT = this.ap.bankT; pr = (this.ap.tight ? 8 : 5) * D2R; this.ph += clamp((pT - this.ph) * 1.4, -pr, pr) * dt; }
     else { gd = c.y * (c.y > 0 ? .55 : .4) * G0 / V; const mg = V / this.stallV; /* fly-by-wire limits: about 20 degrees up, 15 down, and never slower than a safe margin */ if (gd > 0) gd *= clamp((21 * D2R - this.gam) / (8 * D2R), 0, 1) * clamp((mg - 1.13) / .14, 0, 1); else gd *= clamp((this.gam + 17 * D2R) / (6 * D2R), 0, 1); if (mg < 1.13) gd -= (1.13 - mg) * 1.2 * G0 / V; const lim = 38 * D2R; let p = c.x * (s.L > 50 ? 13 : 17) * D2R; if (Math.abs(c.x) < .03) p = Math.abs(this.ph) < 3 * D2R ? -this.ph : Math.abs(this.ph) > 33 * D2R ? -Math.sign(this.ph) * 4 * D2R : 0; this.sx += (p - this.sx) * Math.min(1, dt * 4); this.ph = clamp(this.ph + this.sx * dt, -lim, lim); if (this.ra < 25 && Math.abs(c.x) < .03) this.ph -= this.ph * dt * .6; }
     const nzR = (Math.cos(this.gam) + V * gd / G0) / Math.max(.5, Math.cos(this.ph)), T = this.thrustAt(this.n1), amax = (F.max - clr) / CLA; const aT = clamp((nzR * W / (q * s.S) - clr) / (CLA + T / (q * s.S)), -.08, amax); this.stall = aT >= amax - .003; this.al += (aT - this.al) * Math.min(1, dt / .35);
